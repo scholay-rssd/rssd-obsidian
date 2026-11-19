@@ -295,14 +295,37 @@ textarea.rssd-details-input{resize:vertical;min-height:4.5em;line-height:var(--l
 `;
 const http=request=>requestUrl(request);
 
+// On desktop the approval page opens inside this window, in a web view with its own persistent session, so the
+// person signs in and approves without leaving Obsidian; the token still arrives only through the device-code poll.
+// Mobile has no web view and keeps the browser. "Use the browser instead" is always there.
+const LOGIN_PARTITION='persist:rssd-center-login';
+export const inAppLogin=()=>Platform.isDesktopApp;
 class CodeModal extends Modal{
- constructor(app,info){super(app);this.info=info;}
+ constructor(app,info,{inline=false}={}){super(app);this.info=info;this.inline=inline;}
  onOpen(){
-  const {contentEl}=this;contentEl.createEl('h3',{text:'Approve this device in your browser'});
-  contentEl.createEl('p',{text:'Open the link, check the code and choose the spaces this vault may use.'});
-  contentEl.createEl('p').createEl('a',{text:this.info.verificationUriComplete,href:this.info.verificationUriComplete});
-  contentEl.createEl('h2',{text:this.info.userCode});
-  contentEl.createEl('p',{text:'This window closes when you approve. Closing it cancels the login.'});
+  const {contentEl,modalEl}=this,url=this.info.verificationUriComplete;
+  if(!this.inline){
+   contentEl.createEl('h3',{text:'Approve this device in your browser'});
+   contentEl.createEl('p',{text:'Open the link, check the code and choose the spaces this vault may use.'});
+   contentEl.createEl('p').createEl('a',{text:url,href:url});
+   contentEl.createEl('h2',{text:this.info.userCode});
+   contentEl.createEl('p',{text:'This window closes when you approve. Closing it cancels the login.'});
+   return;
+  }
+  modalEl.addClass('rssd-login-modal');modalEl.style.width='min(560px, 94vw)';
+  contentEl.createEl('h3',{text:'Log in to the RSSD Center'});
+  const line=contentEl.createEl('p',{cls:'setting-item-description'});
+  line.appendText('Sign in, check that the page shows the code ');line.createEl('strong',{text:this.info.userCode});
+  line.appendText(', and choose the spaces this vault may use. This window closes when you approve.');
+  const view=contentEl.createEl('webview',{attr:{src:url,partition:LOGIN_PARTITION,allowpopups:'false'}});
+  view.style.cssText='display:flex;width:100%;height:min(620px, 70vh);border:1px solid var(--background-modifier-border);border-radius:6px;';
+  const status=contentEl.createEl('p',{cls:'setting-item-description'});
+  const origin=new URL(url).origin;
+  // Only the Center's own pages stay in the window; anything else opens in the browser.
+  view.addEventListener('did-navigate',event=>{try{if(new URL(event.url).origin!==origin){window.open(event.url);view.loadURL(url);}}catch{}});
+  view.addEventListener('did-fail-load',event=>{if(event.isMainFrame&&event.errorCode!==-3)status.setText('The page did not load ('+event.errorDescription+'). Use the browser instead.');});
+  new Setting(contentEl).addButton(b=>b.setButtonText('Use the browser instead').onClick(()=>window.open(url)))
+   .addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close()));
  }
  onClose(){this.contentEl.empty();this.onCancel?.();}
 }
@@ -311,7 +334,7 @@ class WelcomeModal extends Modal{
  constructor(app,plugin){super(app);this.plugin=plugin;}
  onOpen(){
   const {contentEl}=this;contentEl.createEl('h3',{text:'Welcome to RSSD'});
-  contentEl.createEl('p',{text:'Log in once to read your site\'s articles here. Your browser opens; sign in to RSSD and approve this device. Nothing is downloaded into the vault.'});
+  contentEl.createEl('p',{text:'Log in once to read your site\'s articles here: sign in to RSSD and approve this device'+(Platform.isDesktopApp?', right here in Obsidian':' in your browser')+'. Nothing is downloaded into the vault.'});
   contentEl.createEl('p',{text:'Center: '+this.plugin.settings.origin,cls:'setting-item-description'});
   new Setting(contentEl).addButton(b=>b.setButtonText('Log in to RSSD').setCta().onClick(async()=>{
    this.close();
@@ -791,7 +814,7 @@ export default class RssdPlugin extends Plugin{
   this.loginController=controller;let modal;
   try{
    const result=await deviceLogin({http,origin,name:this.settings.deviceName||('Obsidian on '+(Platform.isMobile?'mobile':'desktop')),signal:controller.signal,
-    onCode:info=>{modal=new CodeModal(this.app,info);modal.onCancel=()=>controller.abort();modal.open();if(openBrowser)window.open(info.verificationUriComplete);}});
+    onCode:info=>{const inline=inAppLogin();modal=new CodeModal(this.app,info,{inline});modal.onCancel=()=>controller.abort();modal.open();if(openBrowser&&!inline)window.open(info.verificationUriComplete);}});
    const spaces=result.identity?.workspaceIds||[];
    if(space&&!spaces.includes(space))throw Error('This device was not approved for '+space);
    if(centerOrigin(this.settings.origin)!==origin||this.settings.workspaceId!==space)throw Error('Connection changed during login; start again');
