@@ -33,6 +33,7 @@ export const COLUMN_VARIANTS=Object.freeze({
  personal:{'academic-notes':0,'academic-sites':1,archive:1,calendar:2,history:3,'input-method-projects':0,'keyboard-projects':0,'open-source':3,'open-tools':1,'product-news':0,reflections:0,'website-projects':2,works:1},
  pets:{archive:0,calendar:1,'daily-cat':0,'daily-dog':0,'exotic-pets':0,history:2,'open-source':1,'pet-news':0},
  piggytuck:{archive:0,calendar:1,'design-news':0,history:2,icons:0,'open-source':1,'web-design':0,works:0},
+ 'scholay-help':{archive:0,calendar:1,demos:0,history:2,'open-source':3,tutorials:2},
  'scholay-today':{archive:1,briefings:0,calendar:1,collaboration:0,courses:0,history:2,intelligence:1,observations:0,'open-source':2,resources:1},
  study:{archive:0,calendar:2,certificates:0,courses:0,history:3,models:1,offers:0,'open-source':1},
  xsiching:{applications:0,archive:1,calendar:2,classics:0,courses:1,history:3,interpretations:0,'open-source':1},
