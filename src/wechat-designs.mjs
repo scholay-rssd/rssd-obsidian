@@ -56,6 +56,13 @@ const petChapter=names=>(h,c)=>`<section style="margin:42px 0 18px;text-align:ce
 // colours and fonts come from its section templates; sub-headings, quotes, pictures and spacing come from the
 // theme that matches the section's layout. The numbered general themes carry none of these marks.
 export const SITE_MARKS={
+ 'scholay-help':{
+  masthead:(s,c)=>`<section style="margin:0 0 20px;padding:9px 12px;border-left:4px solid ${c.accent};background:${c.tint(.08)};"><strong style="font:600 16px ${SANS};color:${c.ink};">${esc(s.name)}</strong><p style="margin:4px 0 0;font-size:12px;color:${c.muted};">${esc(s.category||s.slogan)}</p>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:32px 0 0;padding:10px 12px;border-left:2px solid ${c.accent};"><p style="margin:0;color:${c.ink};">${esc(s.name)}</p><p style="margin:3px 0 0;color:${c.muted};font-size:13px;">${esc(s.slogan)}</p></section>`,
+  chapter:(h,c)=>`<section style="margin:28px 0 12px;border-bottom:1px solid ${c.tint(.45)};">${title(`font-family:${SANS};font-size:19px;line-height:1.6;color:${c.ink};`,h.html)}</section>`,
+  strong:c=>`font-weight:700;color:${c.ink};`,
+  code:c=>`font-family:${MONO};color:${c.accent};background:${c.tint(.09)};padding:1px 3px;`,
+ },
  // Today — a journal page: double rules, serif, Roman-numbered parts.
  'scholay-today':{
   masthead:(s,c)=>`<section style="margin:0 0 26px;padding:12px 0 10px;border-top:3px double ${c.ink};border-bottom:1px solid ${c.ink};text-align:center;"><p style="margin:0;font-family:${SERIF};font-size:18px;line-height:1.5;font-weight:700;letter-spacing:8px;color:${c.ink};">${esc(s.name)}</p><p style="margin:2px 0 0;font-family:${SERIF};font-size:12px;line-height:1.6;letter-spacing:2px;color:${c.muted};">${esc([s.category,s.slogan].filter(Boolean).join(' ｜ '))}</p>${plate(s,c)}</section>`,

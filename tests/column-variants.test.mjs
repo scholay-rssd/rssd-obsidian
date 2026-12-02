@@ -8,7 +8,11 @@ const c=colours({accent:'#436d70'});
 
 test('every column the website has is given a variation, and only those',()=>{
  const templates=cardTemplates();
- assert.deepEqual(Object.keys(COLUMN_VARIANTS).sort(),Object.keys(templates).sort());
+ // Plugin releases may also run against the public website version before Help was registered.
+ const expectedSites=new Set(Object.keys(templates));
+ expectedSites.add('scholay-help');
+ assert.deepEqual(new Set(Object.keys(COLUMN_VARIANTS)),expectedSites);
+ assert.deepEqual(Object.keys(COLUMN_VARIANTS['scholay-help']).sort(),['archive','calendar','demos','history','open-source','tutorials']);
  for(const [site,columns] of Object.entries(templates)){
   assert.deepEqual(Object.keys(COLUMN_VARIANTS[site]).sort(),Object.keys(columns).sort(),site);
   for(const index of Object.values(COLUMN_VARIANTS[site]))assert.ok(Number.isInteger(index)&&VARIANTS[index],site+' names a variation that does not exist');
