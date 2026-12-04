@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {adoptKey,vaultSpaces,centerAccess} from '../src/key-vault.mjs';
+import {adoptKey,vaultSpaces,centerAccess,refreshKey} from '../src/key-vault.mjs';
 
 const origin=space=>({pets:'https://pet.piggytuck.com',legis:'https://legis.wiki'})[space]||'';
 
@@ -30,4 +30,21 @@ test('the sites a vault holds and whether a key opens the Center',()=>{
  assert.deepEqual(vaultSpaces({layout:'spaces',spaceFolders:{a:'x',b:'y'}}),['a','b']);
  assert.equal(centerAccess({grants:[{operation:'center'}]}),true);assert.equal(centerAccess({center:true}),true);
  assert.equal(centerAccess({grants:[{operation:'publicationScheduling'}]}),false);assert.equal(centerAccess(null),false);
+});
+test('a key in use follows what the Center now says, without refusing a narrower scope',()=>{
+ const vault={layout:'spaces',spaces:['pets'],center:false,spaceFolders:{pets:'pet.piggytuck.com'},syncSpaces:{pets:false}};
+ assert.equal(refreshKey(vault,{workspaceIds:['pets'],center:false}),null,'nothing changed');
+ assert.equal(refreshKey(vault,{}),null,'an identity without spaces changes nothing');
+ const wider=refreshKey(vault,{workspaceIds:['pets','legis'],center:true},{origin});
+ assert.deepEqual(wider.added,['legis']);assert.deepEqual(wider.removed,[]);assert.equal(wider.center,true);
+ assert.deepEqual(wider.next,{spaces:['pets','legis'],center:true,spaceFolders:{pets:'pet.piggytuck.com',legis:'legis.wiki'},syncSpaces:{pets:false,legis:true}});
+ const narrower=refreshKey({...vault,...wider.next},{workspaceIds:['legis'],center:true},{origin});
+ assert.deepEqual(narrower.removed,['pets']);assert.deepEqual(narrower.next,{spaces:['legis']},'the narrowed space keeps its folder');
+ const back=refreshKey({...vault,...wider.next,...narrower.next},{workspaceIds:['legis','pets'],center:true},{origin});
+ assert.deepEqual(back.next,{spaces:['legis','pets']},'a space coming back reuses its folder and tick');
+});
+test('a one-site vault records new spaces and Center access but keeps its root',()=>{
+ const single={layout:'single',workspaceId:'pets',spaces:['pets'],center:false};
+ const result=refreshKey(single,{workspaceIds:['pets','legis'],grants:[{operation:'center'}]},{origin});
+ assert.deepEqual(result.next,{spaces:['pets','legis'],center:true});
 });
