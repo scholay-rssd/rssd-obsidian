@@ -40,3 +40,28 @@ export function adoptKey(settings,{spaces,center=false,origin=()=>''}){
  next.spaceFolders=folders;next.syncSpaces=sync;
  return next;
 }
+
+/**
+ * What the Center now says about a key already in use. The owner can widen or narrow a device's spaces and its
+ * Center access after the key was handed out, so the vault re-reads `/identity` and follows it — without the
+ * refusal adoptKey makes: a space the key no longer covers simply stops syncing (its folder and files stay), and a
+ * space it newly covers gets a folder of its own and syncs. The layout never changes once chosen, so a one-site
+ * vault records new spaces and Center access but keeps its single root. Returns null when nothing changed, else
+ * {next, added, removed, center} where `next` holds only the settings to assign.
+ */
+export function refreshKey(settings,identity,{origin=()=>''}={}){
+ if(!Array.isArray(identity?.workspaceIds))return null;
+ const spaces=[...new Set(identity.workspaceIds.filter(space=>typeof space==='string'&&space))];
+ const before=settings?.spaces||[],center=centerAccess(identity),layout=layoutMode(settings);
+ const added=spaces.filter(space=>!before.includes(space)),removed=before.filter(space=>!spaces.includes(space));
+ const next={};
+ if(added.length||removed.length||spaces.some((space,i)=>before[i]!==space))next.spaces=spaces;
+ if(!!settings?.center!==center)next.center=center;
+ if(layout===SPACES){
+  const folders={...(settings?.spaceFolders||{})},sync={...(settings?.syncSpaces||{})};let grew=false;
+  for(const space of spaces)if(!folders[space]){folders[space]=spaceFolderName(space,{origin:origin(space),taken:Object.values(folders)});sync[space]=true;grew=true;}
+  if(grew){next.spaceFolders=folders;next.syncSpaces=sync;}
+ }
+ if(!Object.keys(next).length)return null;
+ return {next,added,removed,center};
+}

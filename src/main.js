@@ -23,7 +23,7 @@ import {emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,w
 import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
 import {SettingsLog,baselineBucket} from './settings-log.mjs';
 import {layoutMode,spaceFolderName,VaultLayout,prefixedVault,SPACES} from './vault-layout.mjs';
-import {adoptKey,centerAccess} from './key-vault.mjs';
+import {adoptKey,centerAccess,refreshKey} from './key-vault.mjs';
 import {updateFromCenter,rollback,diskVersion,newerVersion} from './self-update.mjs';
 import {SITE_SECTIONS} from '../../contracts/site-sections.mjs';
 import {sectionWorkPolicy,MAX_WORK_TAGS} from '../../contracts/work-types.mjs';
@@ -462,11 +462,11 @@ export default class RssdPlugin extends Plugin{
   this.app.workspace.onLayoutReady(()=>{void this.tidySidebar().catch(error=>console.error('RSSD sidebar',error));});
   this.app.workspace.onLayoutReady(()=>{if(!this.token())new WelcomeModal(this.app,this).open();});
   // The Center's card sets change without the works changing, so their index is read once at start too.
-  this.app.workspace.onLayoutReady(()=>{this.cardsTimer=window.setTimeout(()=>{if(this.token()&&!this.settings.keyRevoked)void this.refreshCloudCards();},5000);});
+  this.app.workspace.onLayoutReady(()=>{this.cardsTimer=window.setTimeout(()=>{if(this.token()&&!this.settings.keyRevoked)void this.refreshIdentity().then(()=>this.refreshCloudCards());},5000);});
   this.autoSync=new AutoSync({
    ready:()=>this.settings.autoSync!==false&&!this.settings.keyRevoked&&!!this.settings.origin&&this.syncSpaces().length>0&&!!this.token()&&!this.operations.active,
    lease:run=>{let locks;try{locks=globalThis.navigator?.locks;}catch{}return syncLease(locks,this.settings.origin)(run);},
-   pull:async()=>{const result=await this.operations.run('automatic-pull',()=>this.multiSpace()?this.pullSpaces():this.pullAll(this.settings.workspaceId));void this.refreshPublications();void this.refreshCloudCards();return result;},
+   pull:async()=>{const result=await this.operations.run('automatic-pull',async()=>{await this.refreshIdentity();return this.multiSpace()?this.pullSpaces():this.pullAll(this.settings.workspaceId);});void this.refreshPublications();void this.refreshCloudCards();return result;},
    save:path=>this.operations.run('automatic-save',async()=>{const at=this.locate(path);if(!at)return {state:'unchanged'};const engine=this.engine(at.space);if(!await engine.hasLocalChanges(at.space,at.rel))return {state:'unchanged'};return this.saveWork(at.space,path,engine);}),
    report:({path,error})=>{console.error('RSSD automatic sync',path||'',error?.code||'',error?.message||error);new Notice('RSSD automatic sync needs attention'+(path?' for '+path:'')+': '+saveFailureMessage(error),10000);}
   });
@@ -1024,6 +1024,7 @@ export default class RssdPlugin extends Plugin{
  async pull(){
   try{
    const summary=await this.operations.run('pull',async()=>{
+    await this.refreshIdentity();
     let checked=0,lastProgress;const id=crypto.randomUUID(),multi=this.multiSpace(),workspaceId=multi?'':this.settings.workspaceId;
     this.setStatus('RSSD: updating…');this.setPullProgress({checked:0});
     await this.writeRun({id,action:'pull',workspaceId,state:'running',ok:null,checked});
@@ -1080,6 +1081,26 @@ export default class RssdPlugin extends Plugin{
    if(response?.status===401&&this.token()===token)void this.keyRevoked();
    return response;
   };
+ }
+ /**
+  * Follow what the Center now says about this device (refreshKey): the owner can widen or narrow its spaces and
+  * its Center access after the key was handed out. Read at start and before every update; a failed read changes
+  * nothing, and a revoked key is caught by keyHttp as usual.
+  */
+ async refreshIdentity(){
+  if(!this.token()||this.settings.keyRevoked||!this.settings.origin||isPoolVault(this.settings)||!layoutMode(this.settings))return null;
+  let identity;
+  try{identity=await this.client().identity();}catch(error){console.error('RSSD identity',error?.status||'',error?.code||'',error?.message||error);return null;}
+  const result=refreshKey(this.settings,identity,{origin:space=>wechatSite(space)?.origin||''});
+  if(!result)return null;
+  Object.assign(this.settings,result.next);await this.saveSettings();
+  this.setStatus(this.idleStatus());this.settingTab?.display?.();
+  const name=space=>wechatSite(space)?.name||space,parts=[];
+  if(result.added.length)parts.push('新增：'+result.added.map(name).join('、'));
+  if(result.removed.length)parts.push('不再同步：'+result.removed.map(name).join('、')+'（本地文件保留）');
+  if('center' in result.next)parts.push(result.center?'现在可以使用 RSSD Center':'不再包括 RSSD Center');
+  if(parts.length)new Notice('RSSD：这台设备的权限已在 Center 更新。'+parts.join('；')+'。',10000);
+  return result;
  }
  async keyRevoked(){
   if(this.settings.keyRevoked)return;
