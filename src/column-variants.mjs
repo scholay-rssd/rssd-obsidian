@@ -33,7 +33,7 @@ export const COLUMN_VARIANTS=Object.freeze({
  personal:{'academic-notes':0,'academic-sites':1,archive:1,calendar:2,history:3,'input-method-projects':0,'keyboard-projects':0,'open-source':3,'open-tools':1,'product-news':0,reflections:0,'website-projects':2,works:1},
  pets:{archive:0,calendar:1,'daily-cat':0,'daily-dog':0,'exotic-pets':0,history:2,'open-source':1,'pet-news':0},
  piggytuck:{archive:0,calendar:1,'design-news':0,history:2,icons:0,'open-source':1,'web-design':0,works:0},
- 'scholay-help':{archive:0,calendar:1,demos:0,history:2,methods:1,'open-source':3,tutorials:2,updates:0},
+ 'scholay-help':{account:0,library:1,writing:1,assistant:0,archive:0,calendar:1,demos:0,history:2,methods:1,'open-source':3,tutorials:2,updates:0},
  'scholay-journal':{archive:0,calendar:1,calls:0,history:2,journals:0,'open-source':2,publishing:0,submission:1},
  'scholay-mba':{archive:1,calendar:1,doctoral:0,exams:1,history:2,'open-source':2,programs:0,research:0},
  mbti:{academia:0,archive:1,calendar:1,careers:0,history:2,'open-source':1,research:0,types:0},
