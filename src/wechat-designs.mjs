@@ -63,6 +63,35 @@ export const SITE_MARKS={
   strong:c=>`font-weight:700;color:${c.ink};`,
   code:c=>`font-family:${MONO};color:${c.accent};background:${c.tint(.09)};padding:1px 3px;`,
  },
+ // Four static mirror fronts. Each signs differently so a pasted article shows which entrance it came from.
+ 'sci-hub-email':{
+  masthead:(s,c)=>`<section style="margin:0 0 18px;padding:8px 0;border-top:3px solid ${c.accent};"><p style="margin:0;font-family:${MONO};font-size:12px;letter-spacing:2px;color:${c.accent};">EMAIL</p><strong style="font:600 16px ${SANS};color:${c.ink};">${esc(s.name)}</strong>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:28px 0 0;border-top:3px solid ${c.accent};padding-top:8px;"><p style="margin:0;color:${c.ink};">${esc(s.name)}</p><p style="margin:3px 0 0;color:${c.muted};font-size:13px;">${esc(s.slogan)}</p></section>`,
+  chapter:(h,c)=>`<section style="margin:26px 0 12px;border-bottom:2px solid ${c.accent};">${title(`font-family:${SANS};font-size:18px;line-height:1.6;color:${c.ink};`,h.html)}</section>`,
+  strong:c=>`font-weight:700;color:${c.accent};`,
+  code:c=>`font-family:${MONO};color:${c.ink};background:${c.tint(.08)};padding:0 3px;`,
+ },
+ 'sci-hub-bond':{
+  masthead:(s,c)=>`<section style="margin:0 0 18px;padding:8px 10px;border:1px solid ${c.accent};"><p style="margin:0;font-family:${MONO};font-size:12px;letter-spacing:2px;color:${c.accent};">BOND</p><strong style="font:600 16px ${SANS};color:${c.ink};">${esc(s.name)}</strong>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:28px 0 0;border:1px solid ${c.accent};padding:8px 10px;"><p style="margin:0;color:${c.ink};">${esc(s.name)}</p><p style="margin:3px 0 0;color:${c.muted};font-size:13px;">${esc(s.slogan)}</p></section>`,
+  chapter:(h,c)=>`<section style="margin:30px 0 14px;"><span style="display:inline-block;margin-right:8px;padding:0 6px;border:1px solid ${c.accent};font-family:${MONO};font-size:12px;color:${c.accent};">${two(h.n)}</span>${title(`display:inline;font-family:${SANS};font-size:18px;line-height:1.6;color:${c.ink};`,h.html)}</section>`,
+  strong:c=>`font-weight:700;color:${c.ink};border-bottom:1px solid ${c.accent};`,
+  code:c=>`font-family:${MONO};color:${c.accent};padding:0 3px;`,
+ },
+ 'sci-hub-store':{
+  masthead:(s,c)=>`<section style="margin:0 0 18px;padding:10px 12px;background:${c.tint(.12)};"><p style="margin:0;font-family:${MONO};font-size:12px;letter-spacing:2px;color:${c.accent};">STORE</p><strong style="font:600 16px ${SANS};color:${c.ink};">${esc(s.name)}</strong>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:28px 0 0;padding:8px 12px;background:${c.tint(.12)};"><p style="margin:0;color:${c.ink};">${esc(s.name)}</p><p style="margin:3px 0 0;color:${c.muted};font-size:13px;">${esc(s.slogan)}</p></section>`,
+  chapter:(h,c)=>`<section style="margin:32px 0 14px;padding-left:10px;border-left:4px solid ${c.accent};">${title(`font-family:${SANS};font-size:18px;line-height:1.6;color:${c.ink};`,h.html)}</section>`,
+  strong:c=>`font-weight:700;background:${c.tint(.16)};color:${c.ink};`,
+  code:c=>`font-family:${MONO};color:${c.ink};border-bottom:1px solid ${c.accent};`,
+ },
+ 'sci-hub-wiki':{
+  masthead:(s,c)=>`<section style="margin:0 0 18px;padding-bottom:8px;border-bottom:2px solid ${c.ink};"><p style="margin:0;font-family:${MONO};font-size:12px;letter-spacing:2px;color:${c.accent};">WIKI</p><strong style="font:600 16px ${SANS};color:${c.ink};">${esc(s.name)}</strong>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:28px 0 0;padding-top:8px;border-bottom:2px solid ${c.ink};"><p style="margin:0;color:${c.ink};">${esc(s.name)}</p><p style="margin:3px 0 0;color:${c.muted};font-size:13px;">${esc(s.slogan)}</p></section>`,
+  chapter:(h,c)=>`<section style="margin:34px 0 12px;text-align:center;">${title(`font-family:${SANS};font-size:18px;line-height:1.6;color:${c.ink};`,h.html)}<p style="margin:6px 0 0;line-height:0;"><span style="display:inline-block;width:36px;border-top:2px solid ${c.accent};"></span></p></section>`,
+  strong:c=>`font-weight:700;color:${c.ink};`,
+  code:c=>`font-family:${MONO};font-size:13px;color:${c.accent};`,
+ },
  // Today — a journal page: double rules, serif, Roman-numbered parts.
  'scholay-today':{
   masthead:(s,c)=>`<section style="margin:0 0 26px;padding:12px 0 10px;border-top:3px double ${c.ink};border-bottom:1px solid ${c.ink};text-align:center;"><p style="margin:0;font-family:${SERIF};font-size:18px;line-height:1.5;font-weight:700;letter-spacing:8px;color:${c.ink};">${esc(s.name)}</p><p style="margin:2px 0 0;font-family:${SERIF};font-size:12px;line-height:1.6;letter-spacing:2px;color:${c.muted};">${esc([s.category,s.slogan].filter(Boolean).join(' ｜ '))}</p>${plate(s,c)}</section>`,

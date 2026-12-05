@@ -48,8 +48,10 @@ test('rich and plain text go to the clipboard together, or the copy is refused',
 });
 test('every space takes its site name and its sections\' templates from the website',()=>{
  const table=wechatTemplates(),sites=wechatSites();
- assert.deepEqual(Object.keys(table).filter(id=>id!=='scholay-help').sort(),['enter','legis','metho','personal','pets','piggytuck','scholay-today','study','xsiching','xsime']);
- assert.deepEqual(Object.values(sites).map(s=>s.id).sort(),Object.keys(table).sort());
+ const mirrorIds=['sci-hub-bond','sci-hub-email','sci-hub-store','sci-hub-wiki'];
+ const listed=Object.keys(table).filter(id=>id!=='scholay-help'&&!mirrorIds.includes(id)).sort();
+ assert.deepEqual(listed,['enter','legis','metho','personal','pets','piggytuck','scholay-today','study','xsiching','xsime']);
+ assert.deepEqual(Object.values(sites).map(s=>s.id).filter(id=>!mirrorIds.includes(id)).sort(),Object.keys(table).filter(id=>!mirrorIds.includes(id)).sort());
  assert.equal(wechatSite('academic',sites).id,'scholay-today');assert.equal(wechatSite('lingxi',sites).id,'xsime','a space with the retired ID still finds its site');assert.equal(wechatSite('design',sites).id,'piggytuck');
  for(const site of Object.values(sites)){assert.ok(site.name);assert.ok(site.slogan);}
  const works=wechatTemplate('personal','works',table,sites);
@@ -71,7 +73,7 @@ test('themes are shared by kind of article, each site has its own marks, and no 
   for(const [,px] of value.matchAll(/(?:^|[;"\s])(?:min-|max-)?width:(\d+)px/g))assert.ok(Number(px)<=60,label+' has a fixed width of '+px+'px');
   assert.doesNotMatch(value,/white-space:nowrap|overflow:hidden|float:/,label);
  };
- assert.deepEqual(new Set(Object.keys(SITE_MARKS)),new Set([...Object.values(sites).map(site=>site.id),'scholay-help']));
+ assert.deepEqual(new Set(Object.keys(SITE_MARKS)),new Set([...Object.values(sites).map(site=>site.id),'scholay-help','sci-hub-email','sci-hub-bond','sci-hub-store','sci-hub-wiki']));
  const marks={masthead:new Set(),signature:new Set(),chapter:new Set()},h={n:2,total:5,html:'<em>Heading</em> &amp; more'};
  for(const site of Object.values(sites)){
   const m=SITE_MARKS[site.id];assert.deepEqual(Object.keys(m).filter(k=>k!=='chapters').sort(),['chapter','code','masthead','signature','strong'],site.id);

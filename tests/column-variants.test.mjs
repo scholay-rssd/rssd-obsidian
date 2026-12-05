@@ -11,6 +11,7 @@ test('every column the website has is given a variation, and only those',()=>{
  // Plugin releases may also run against the public website version before Help was registered.
  const expectedSites=new Set(Object.keys(templates));
  expectedSites.add('scholay-help');
+ for(const id of ['sci-hub-email','sci-hub-bond','sci-hub-store','sci-hub-wiki'])expectedSites.add(id);
  assert.deepEqual(new Set(Object.keys(COLUMN_VARIANTS)),expectedSites);
  assert.deepEqual(Object.keys(COLUMN_VARIANTS['scholay-help']).sort(),['archive','calendar','demos','history','methods','open-source','tutorials','updates']);
  for(const [site,columns] of Object.entries(templates)){
