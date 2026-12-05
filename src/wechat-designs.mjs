@@ -95,6 +95,14 @@ export const SITE_MARKS={
   strong:c=>`font-weight:700;color:${c.ink};border-bottom:1px solid ${c.accent};`,
   code:c=>`font-family:${MONO};font-size:13px;color:${c.accent};background:${c.tint(.08)};border-radius:2px;padding:0 4px;`,
  },
+ // 学者医学 — a clinical chart: the name beside a small cross, chapters as numbered chart sections over a light band.
+ 'scholay-med':{
+  masthead:(s,c)=>`<section style="margin:0 0 24px;padding:10px 14px;background:${c.tint(.08)};border-top:3px solid ${c.accent};"><p style="margin:0;font-size:17px;line-height:1.6;font-weight:700;letter-spacing:2px;color:${c.ink};"><span style="display:inline-block;width:16px;height:16px;line-height:16px;margin-right:8px;background:${c.accent};border-radius:3px;font-size:14px;font-weight:700;text-align:center;color:#fff;">+</span>${esc(s.name)}</p><p style="margin:2px 0 0;font-size:12px;line-height:1.6;color:${c.muted};">${esc(s.category||s.slogan)}</p>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:40px 0 0;padding:10px 14px;background:${c.tint(.08)};border-bottom:3px solid ${c.accent};"><p style="margin:0;font-size:13px;line-height:1.8;color:${c.ink};"><span style="font-weight:700;color:${c.accent};">${esc(s.name)}</span>　${esc(s.slogan)}</p><p style="margin:0;font-size:12px;line-height:1.6;color:${c.muted};">内容仅供了解医学知识，不构成诊断或治疗建议。</p></section>`,
+  chapter:(h,c)=>`<section style="margin:40px 0 16px;"><p style="margin:0 0 6px;line-height:1.4;"><span style="display:inline-block;padding:1px 8px;border:1px solid ${c.accent};border-radius:3px;font-size:11px;line-height:1.7;font-weight:700;letter-spacing:1px;color:${c.accent};">§ ${two(h.n)}</span></p>${title(`font-size:19px;line-height:1.6;color:${c.ink};padding-bottom:6px;border-bottom:1px solid ${c.tint(.4)};`,h.html)}</section>`,
+  strong:c=>`font-weight:700;color:${c.accent};`,
+  code:c=>`font-family:${MONO};font-size:13px;color:${c.ink};background:${c.tint(.1)};border-radius:3px;padding:1px 4px;`,
+ },
  // Today — a journal page: double rules, serif, Roman-numbered parts.
  'scholay-today':{
   masthead:(s,c)=>`<section style="margin:0 0 26px;padding:12px 0 10px;border-top:3px double ${c.ink};border-bottom:1px solid ${c.ink};text-align:center;"><p style="margin:0;font-family:${SERIF};font-size:18px;line-height:1.5;font-weight:700;letter-spacing:8px;color:${c.ink};">${esc(s.name)}</p><p style="margin:2px 0 0;font-family:${SERIF};font-size:12px;line-height:1.6;letter-spacing:2px;color:${c.muted};">${esc([s.category,s.slogan].filter(Boolean).join(' ｜ '))}</p>${plate(s,c)}</section>`,

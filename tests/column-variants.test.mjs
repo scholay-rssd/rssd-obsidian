@@ -11,8 +11,8 @@ test('every column the website has is given a variation, and only those',()=>{
  // Plugin releases may also run against the public website version before Help was registered.
  const expectedSites=new Set(Object.keys(templates));
  expectedSites.add('scholay-help');
- // ...and before the four sites added on 2026-12-06.
- for(const id of ['scholay-journal','scholay-mba','mbti','scholay-univ'])expectedSites.add(id);
+ // ...and before the scholar sites added on 2026-12-06.
+ for(const id of ['scholay-journal','scholay-mba','mbti','scholay-univ','scholay-med'])expectedSites.add(id);
  assert.deepEqual(new Set(Object.keys(COLUMN_VARIANTS)),expectedSites);
  assert.deepEqual(Object.keys(COLUMN_VARIANTS['scholay-help']).sort(),['archive','calendar','demos','history','methods','open-source','tutorials','updates']);
  for(const [site,columns] of Object.entries(templates)){
