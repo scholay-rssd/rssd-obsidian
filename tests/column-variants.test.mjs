@@ -14,10 +14,12 @@ test('every column the website has is given a variation, and only those',()=>{
  // ...and before the scholar sites added on 2026-12-06.
  for(const id of ['scholay-journal','scholay-mba','mbti','scholay-univ','scholay-med'])expectedSites.add(id);
  assert.deepEqual(new Set(Object.keys(COLUMN_VARIANTS)),expectedSites);
- assert.deepEqual(Object.keys(COLUMN_VARIANTS['scholay-help']).sort(),['archive','calendar','demos','history','methods','open-source','tutorials','updates']);
+ assert.deepEqual(Object.keys(COLUMN_VARIANTS['scholay-help']).sort(),['account','archive','assistant','calendar','demos','history','library','methods','open-source','tutorials','updates','writing']);
  for(const [site,columns] of Object.entries(templates)){
-  // A website version from before Help's methods and updates columns lacks those two.
-  const known=site==='scholay-help'&&!columns.methods?Object.keys(COLUMN_VARIANTS[site]).filter(c=>c!=='methods'&&c!=='updates'):Object.keys(COLUMN_VARIANTS[site]);
+  // A website version from before Help's methods and updates columns lacks those two, and one from before
+  // its four product-area columns (2026-12-06) lacks those four.
+  const added=[...(columns.methods?[]:['methods','updates']),...(columns.account?[]:['account','library','writing','assistant'])];
+  const known=site==='scholay-help'?Object.keys(COLUMN_VARIANTS[site]).filter(c=>!added.includes(c)):Object.keys(COLUMN_VARIANTS[site]);
   assert.deepEqual(known.sort(),Object.keys(columns).sort(),site);
   for(const index of Object.values(COLUMN_VARIANTS[site]))assert.ok(Number.isInteger(index)&&VARIANTS[index],site+' names a variation that does not exist');
  }
