@@ -63,6 +63,38 @@ export const SITE_MARKS={
   strong:c=>`font-weight:700;color:${c.ink};`,
   code:c=>`font-family:${MONO};color:${c.accent};background:${c.tint(.09)};padding:1px 3px;`,
  },
+ // 期刊指南 — a journal's contents page: a volume line under a thick rule, chapters numbered like articles in an issue.
+ 'scholay-journal':{
+  masthead:(s,c)=>`<section style="margin:0 0 24px;padding:10px 0 8px;border-top:4px solid ${c.accent};border-bottom:1px solid ${c.tint(.5)};"><p style="margin:0;font-family:${SERIF};font-size:18px;line-height:1.5;font-weight:700;color:${c.ink};">${esc(s.name)}</p><p style="margin:2px 0 0;font-family:${SERIF};font-size:12px;line-height:1.6;letter-spacing:1px;color:${c.muted};">${esc(s.category||s.slogan)}</p>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:40px 0 0;padding-top:10px;border-top:1px solid ${c.tint(.5)};"><p style="margin:0;font-family:${SERIF};font-size:12px;line-height:1.8;color:${c.muted};">${esc(s.name)}　|　${esc(s.slogan)}</p><p style="margin:6px 0 0;line-height:0;"><span style="display:inline-block;width:40px;border-top:4px solid ${c.accent};"></span></p></section>`,
+  chapter:(h,c)=>`<section style="margin:40px 0 16px;padding-bottom:8px;border-bottom:1px solid ${c.tint(.5)};"><p style="margin:0 0 4px;font-family:${SERIF};font-size:12px;line-height:1.6;letter-spacing:2px;color:${c.accent};">ARTICLE ${two(h.n)}</p>${title(`font-family:${SERIF};font-size:19px;line-height:1.6;color:${c.ink};`,h.html)}</section>`,
+  strong:c=>`font-family:${SERIF};font-weight:700;color:${c.accent};`,
+  code:c=>`font-family:${MONO};font-size:13px;color:${c.ink};border-bottom:1px solid ${c.tint(.5)};padding:0 2px;`,
+ },
+ // 学者商学院 — a business case: the site's name on a solid band, chapters opened as numbered exhibits.
+ 'scholay-mba':{
+  masthead:(s,c)=>`<section style="margin:0 0 24px;"><section style="padding:10px 14px;background:${c.accent};"><p style="margin:0;font-size:16px;line-height:1.6;font-weight:700;letter-spacing:2px;color:#fff;">${esc(s.name)}</p><p style="margin:0;font-size:12px;line-height:1.6;color:rgba(255,255,255,.8);">${esc(s.category||s.slogan)}</p></section>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:40px 0 0;padding:10px 14px;border-left:6px solid ${c.accent};background:${c.tint(.06)};"><p style="margin:0;font-size:13px;line-height:1.8;color:${c.ink};"><span style="font-weight:700;">${esc(s.name)}</span>　${esc(s.slogan)}</p></section>`,
+  chapter:(h,c)=>`<section style="margin:40px 0 16px;"><p style="margin:0 0 6px;line-height:1.4;"><span style="display:inline-block;padding:2px 10px;background:${c.ink};font-size:11px;line-height:1.7;font-weight:700;letter-spacing:2px;color:#fff;">EXHIBIT ${two(h.n)}</span></p>${title(`font-size:19px;line-height:1.6;color:${c.ink};border-bottom:2px solid ${c.accent};padding-bottom:6px;`,h.html)}</section>`,
+  strong:c=>`font-weight:700;color:${c.accent};`,
+  code:c=>`font-family:${MONO};font-size:13px;color:${c.ink};background:${c.tint(.12)};padding:1px 4px;`,
+ },
+ // 性格职场 — four letters: the name over four small squares, each chapter opened by a numbered square.
+ mbti:{
+  masthead:(s,c)=>`<section style="margin:0 0 24px;text-align:center;"><p style="margin:0;font-size:17px;line-height:1.6;font-weight:700;letter-spacing:4px;color:${c.ink};">${esc(s.name)}</p><p style="margin:6px 0 0;line-height:0;">${[1,.7,.45,.25].map(a=>`<span style="display:inline-block;width:9px;height:9px;margin:0 3px;background:${c.tint(a)};border-radius:2px;"></span>`).join('')}</p><p style="margin:6px 0 0;font-size:12px;line-height:1.6;color:${c.muted};">${esc(s.category||s.slogan)}</p>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:40px 0 0;text-align:center;"><p style="margin:0 0 6px;line-height:0;">${[.25,.45,.7,1].map(a=>`<span style="display:inline-block;width:7px;height:7px;margin:0 3px;background:${c.tint(a)};border-radius:2px;"></span>`).join('')}</p><p style="margin:0;font-size:13px;line-height:1.8;color:${c.muted};">${esc(s.name)} · ${esc(s.slogan)}</p></section>`,
+  chapter:(h,c)=>`<section style="margin:40px 0 16px;text-align:center;"><p style="margin:0 0 8px;line-height:1;"><span style="display:inline-block;width:30px;height:30px;line-height:30px;background:${c.accent};border-radius:6px;font-size:14px;font-weight:700;color:#fff;">${two(h.n)}</span></p>${title(`font-size:19px;line-height:1.6;color:${c.ink};`,h.html)}</section>`,
+  strong:c=>`font-weight:700;color:${c.ink};background:${c.tint(.16)};padding:0 2px;`,
+  code:c=>`font-family:${SANS};font-size:13px;font-weight:700;letter-spacing:1px;color:${c.accent};border:1px solid ${c.tint(.5)};border-radius:4px;padding:0 5px;`,
+ },
+ // 全球研究生院 — a university catalogue: the name between two thin rules, chapters as numbered entries with a side rule.
+ 'scholay-univ':{
+  masthead:(s,c)=>`<section style="margin:0 0 24px;padding:8px 0;border-top:1px solid ${c.accent};border-bottom:1px solid ${c.accent};text-align:center;"><p style="margin:0;font-family:${SERIF};font-size:17px;line-height:1.6;font-weight:700;letter-spacing:3px;color:${c.accent};">${esc(s.name)}</p><p style="margin:0;font-size:12px;line-height:1.6;color:${c.muted};">${esc(s.category||s.slogan)}</p>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:40px 0 0;padding:12px 0 0;border-top:1px solid ${c.accent};text-align:center;"><p style="margin:0;font-family:${SERIF};font-size:13px;line-height:1.8;letter-spacing:1px;color:${c.ink};">${esc(s.name)}</p><p style="margin:0;font-size:12px;line-height:1.6;color:${c.muted};">${esc(s.slogan)}</p></section>`,
+  chapter:(h,c)=>`<section style="margin:40px 0 16px;padding:2px 0 2px 12px;border-left:2px solid ${c.accent};"><p style="margin:0;font-family:${SERIF};font-size:12px;line-height:1.6;letter-spacing:2px;color:${c.muted};">Entry ${two(h.n)} / ${two(h.total)}</p>${title(`font-family:${SERIF};font-size:19px;line-height:1.6;color:${c.ink};`,h.html)}</section>`,
+  strong:c=>`font-weight:700;color:${c.ink};border-bottom:1px solid ${c.accent};`,
+  code:c=>`font-family:${MONO};font-size:13px;color:${c.accent};background:${c.tint(.08)};border-radius:2px;padding:0 4px;`,
+ },
  // Today — a journal page: double rules, serif, Roman-numbered parts.
  'scholay-today':{
   masthead:(s,c)=>`<section style="margin:0 0 26px;padding:12px 0 10px;border-top:3px double ${c.ink};border-bottom:1px solid ${c.ink};text-align:center;"><p style="margin:0;font-family:${SERIF};font-size:18px;line-height:1.5;font-weight:700;letter-spacing:8px;color:${c.ink};">${esc(s.name)}</p><p style="margin:2px 0 0;font-family:${SERIF};font-size:12px;line-height:1.6;letter-spacing:2px;color:${c.muted};">${esc([s.category,s.slogan].filter(Boolean).join(' ｜ '))}</p>${plate(s,c)}</section>`,
