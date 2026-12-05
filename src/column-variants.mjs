@@ -38,6 +38,7 @@ export const COLUMN_VARIANTS=Object.freeze({
  'scholay-mba':{archive:1,calendar:1,doctoral:0,exams:1,history:2,'open-source':2,programs:0,research:0},
  mbti:{academia:0,archive:1,calendar:1,careers:0,history:2,'open-source':1,research:0,types:0},
  'scholay-univ':{admissions:0,archive:0,calendar:2,degrees:1,'graduate-schools':0,history:3,'open-source':2,research:1},
+ 'scholay-med':{archive:0,calendar:1,'clinical-research':0,frontiers:0,guidelines:0,history:2,'open-source':2,popular:1},
  'scholay-today':{archive:1,briefings:0,calendar:1,collaboration:0,courses:0,history:2,intelligence:1,observations:0,'open-source':2,resources:1},
  study:{archive:0,calendar:2,certificates:0,courses:0,history:3,models:1,offers:0,'open-source':1},
  xsiching:{applications:0,archive:1,calendar:2,classics:0,courses:1,history:3,interpretations:0,'open-source':1},
