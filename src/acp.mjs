@@ -22,14 +22,15 @@ export class AcpConnection{
   child.stderr.on('data',chunk=>{this.errors=(this.errors+chunk).slice(-4000);});
   // A pipe that closes under a write must not become an uncaught error in Obsidian's window.
   child.stdin.on('error',()=>{});
-  const gone=why=>{
+  // `code` is the system's own (ENOENT when the program is not there); otherwise the agent just went away.
+  const gone=(why,code='exited')=>{
    if(this.exited)return;this.exited=why;
-   for(const waiting of this.pending.values()){clearTimeout(waiting.timer);waiting.reject(new AcpError('The agent stopped ('+why+')','exited',this.errors.trim()));}
+   for(const waiting of this.pending.values()){clearTimeout(waiting.timer);waiting.reject(new AcpError('The agent stopped ('+why+')',code,this.errors.trim()));}
    this.pending.clear();
    for(const listener of this.exitListeners)listener(why);
   };
   child.on('exit',(code,signal)=>gone(signal?'signal '+signal:'exit '+code));
-  child.on('error',error=>gone(error.message));
+  child.on('error',error=>gone(error.message,error.code||'exited'));
  }
  /** Start the agent and initialize it, with a time limit: an agent whose sign-in is broken may never answer. */
  static async start({spawn,command,args=[],cwd,env,onRequest,onNotification,clientInfo,initializeMs=30000}){

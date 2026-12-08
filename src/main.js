@@ -1720,6 +1720,15 @@ export default class RssdPlugin extends Plugin{
   const from=types=>types.flatMap(type=>workspace.getLeavesOfType?.(type)||[]).map(groupOf).find(Boolean);
   const known=from(EDITOR_VIEWS)||from(['markdown']);
   if(known)return known;
+  // The agent conversation keeps the middle: with nothing else open, the work's note and previews get a tab
+  // group of their own to its right, made once and found again while it is still empty.
+  const chat=(workspace.getLeavesOfType?.(AGENT_CHAT_VIEW)||[]).find(groupOf);
+  if(chat){
+   const spare=(workspace.getLeavesOfType?.('empty')||[]).map(groupOf).find(group=>group&&group!==chat.parent);
+   if(spare)return spare;
+   const beside=typeof workspace.createLeafBySplit==='function'?groupOf(workspace.createLeafBySplit(chat,'vertical')):null;
+   if(beside)return beside;
+  }
   const recent=groupOf(workspace.getMostRecentLeaf?.(root));
   if(recent)return recent;
   const skip=new Set([workspace.leftSplit,workspace.rightSplit]);
