@@ -467,7 +467,7 @@ export default class RssdPlugin extends Plugin{
   this.registerView('rssd-reader',leaf=>new ReaderView(leaf,this));
   this.addRibbonIcon('book-open','RSSD reader',()=>this.openReader());
   this.addCommand({id:'reader',name:'Read site articles online',callback:()=>this.openReader()});
-  // The agent conversation (prototype): a tab of the main area with the work's note and previews to its right.
+  // The agent conversation (prototype): a tab of the right sidebar, so the main area keeps its one tab bar.
   // Computers only: the agent is a program started on this machine.
   if(!Platform.isMobile){
    this.registerView(AGENT_CHAT_VIEW,leaf=>new AgentChatView(leaf,this));
@@ -688,16 +688,16 @@ export default class RssdPlugin extends Plugin{
   if(centerOrigin(this.settings.origin)!==centerOrigin(this.settings.boundOrigin||this.settings.origin))throw Error('This login belongs to a different Center. Use a separate vault.');
   if(!this.multiSpace()&&this.settings.boundSpace&&this.settings.workspaceId!==this.settings.boundSpace)throw Error('This vault is bound to '+this.settings.boundSpace+'. Open a separate vault for another space.');
  }
- /** Show the agent conversation: to the left of the note and its previews when they are open, else as a tab. */
+ /** Show the agent conversation in the right sidebar, beside the main area, which it leaves as it is. */
  async openAgentChat(){
   const workspace=this.app.workspace;
   let leaf=workspace.getLeavesOfType(AGENT_CHAT_VIEW)[0];
   if(!leaf){
-   const beside=[...EDITOR_VIEWS,'markdown'].flatMap(type=>workspace.getLeavesOfType(type)).find(other=>other.getRoot?.()===workspace.rootSplit);
-   leaf=beside?workspace.createLeafBySplit(beside,'vertical',true):workspace.getLeaf('tab');
+   leaf=workspace.getRightLeaf(false);
+   if(!leaf)return;
    await leaf.setViewState({type:AGENT_CHAT_VIEW,active:true});
   }
-  workspace.revealLeaf(leaf);
+  await workspace.revealLeaf(leaf);
  }
  async openReader(){
   if(!this.token()){new WelcomeModal(this.app,this).open();return;}
@@ -1720,15 +1720,6 @@ export default class RssdPlugin extends Plugin{
   const from=types=>types.flatMap(type=>workspace.getLeavesOfType?.(type)||[]).map(groupOf).find(Boolean);
   const known=from(EDITOR_VIEWS)||from(['markdown']);
   if(known)return known;
-  // The agent conversation keeps the middle: with nothing else open, the work's note and previews get a tab
-  // group of their own to its right, made once and found again while it is still empty.
-  const chat=(workspace.getLeavesOfType?.(AGENT_CHAT_VIEW)||[]).find(groupOf);
-  if(chat){
-   const spare=(workspace.getLeavesOfType?.('empty')||[]).map(groupOf).find(group=>group&&group!==chat.parent);
-   if(spare)return spare;
-   const beside=typeof workspace.createLeafBySplit==='function'?groupOf(workspace.createLeafBySplit(chat,'vertical')):null;
-   if(beside)return beside;
-  }
   const recent=groupOf(workspace.getMostRecentLeaf?.(root));
   if(recent)return recent;
   const skip=new Set([workspace.leftSplit,workspace.rightSplit]);
