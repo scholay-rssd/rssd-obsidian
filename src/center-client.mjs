@@ -125,8 +125,12 @@ export function createCenterClient({http,origin,token}){
   privateNotes:(workspaceId,articleId,revision)=>request(editorial(workspaceId,'source-archives/private-notes/'+encodeURIComponent(articleId)+(revision?'?'+query({revision}):''))),
   /** What to ask about one work's published revision: the form sections that apply and this device's own answers. */
   annotationTarget:(workspaceId,articleId,locale)=>request('/annotations/target?'+query({workspaceId,articleId,locale})),
-  /** Whether the space's Center keeps external posts (`external-posts-v1`); only then are records sent. */
-  externalPostsSupported:async workspaceId=>(await capabilities(workspaceId)).includes('external-posts-v1'),
+  /** Whether the space's Center keeps external posts and tags (`external-posts-v2`); only then are records sent. */
+  externalPostsSupported:async workspaceId=>(await capabilities(workspaceId)).includes('external-posts-v2'),
+  /** The organization's shared tag list, retired tags included (contracts/external-posts.mjs postTag). */
+  externalPostTags:()=>request('/external-post-tags'),
+  /** Add a tag ({text, group?, platform?, requestKey}). The same words in the same group return the tag in use. */
+  createExternalPostTag:body=>request('/external-post-tags',{method:'POST',body}),
   /** Add one external-post record (contracts/external-posts.mjs). Sending a request key again returns its record. */
   recordExternalPost:body=>request('/external-posts',{method:'POST',body}),
   /** External-post records, newest first, of a space or one work (workspaceId, workId, locale, since, limit, offset). */

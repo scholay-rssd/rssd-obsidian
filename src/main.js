@@ -8,7 +8,7 @@ import {deviceLogin} from './device-login.mjs';
 import {SyncEngine} from './sync-engine.mjs';
 import {installTopicPool,poolSettingRows,isPoolVault,isCenterVault,POOL_DEFAULTS} from './pool-plugin.mjs';
 import {latestPublications,publicationOf} from './publications.mjs';
-import {DESTINATION_LABELS,OUTPUT_DESTINATION,EXTERNAL_POST_DESTINATIONS,latestExternalPosts,postTarget,manifestHash,queuePost,sendQueued,postsOf,postedTo,postMarks,postReminder,postHistory} from './external-posts.mjs';
+import {POST_PLATFORMS,OUTPUT_DESTINATION,NOT_TAGGED,postTarget,manifestHash,queuePost,sendQueued,spacePostState,tagsById,editionTags,tagChips,tagReminder,tagChanges,tagName,tagIcon,postTag,postTagGroups,postHistory} from './external-posts.mjs';
 import {readCardIndex,cloudCardOf,cloudCardPagePath,layoutMediaIds} from './cloud-cards.mjs';
 import {rasterLayout,pictureToPng} from './cloud-card-raster.mjs';
 import {StagedSyncEngine} from './staged-sync-engine.mjs';
@@ -20,7 +20,7 @@ import {readerCatalog,filterCatalog,readerArticle,MEDIA_HOST} from './reader.mjs
 import {workLabel,labelText,tabTitle} from './titles.mjs';
 import {agoText,cardChips,cardStatus,cardAttention,shortDate,mediaName,noteFacts,lengthText,writerOf,writerLabel,isBrandLine} from './work-cards.mjs';
 import {internalNotes,hasOpenChecks,runHistory,rowNotes,anchorMatches} from './private-notes.mjs';
-import {emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,datePreset,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,POSTED,POSTED_LABELS} from './works-filter.mjs';
+import {emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,datePreset,NO_WRITER,CARD_VARIANTS,STAGE_LABELS} from './works-filter.mjs';
 import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
 import {SettingsLog,baselineBucket} from './settings-log.mjs';
 import {layoutMode,spaceFolderName,VaultLayout,prefixedVault,SPACES} from './vault-layout.mjs';
@@ -48,7 +48,7 @@ export const DEFAULT_ORIGIN=typeof RSSD_DEFAULT_ORIGIN==='string'?RSSD_DEFAULT_O
 const RELEASE_KEY=typeof RSSD_RELEASE_KEY==='string'&&RSSD_RELEASE_KEY?RSSD_RELEASE_KEY:null;
 // The version a release build was built as. A development build has none and updates only on a manual check.
 const BUILD_VERSION=typeof RSSD_BUILD_VERSION==='string'?RSSD_BUILD_VERSION:'';
-const DEFAULTS={...POOL_DEFAULTS,tokenSecret:'',pluginUpdates:true,skippedPluginRelease:null,origin:'',readerSpace:'',readerLocale:'zh-CN',readerDrafts:false,deviceName:'',workspaceId:'',layout:'',center:false,publicationState:{},externalPostState:{},externalPostQueue:[],externalPostAccounts:{},cloudCards:{},keyRevoked:false,spaceFolders:{},syncSpaces:{},pathRecordsBySpace:{},baselines:{},baselinesByLocale:{},pathRecords:{},allowAutomation:false,autoSync:true,previewOpened:false,layoutVersion:0,propertiesBefore:null};
+const DEFAULTS={...POOL_DEFAULTS,tokenSecret:'',pluginUpdates:true,skippedPluginRelease:null,origin:'',readerSpace:'',readerLocale:'zh-CN',readerDrafts:false,deviceName:'',workspaceId:'',layout:'',center:false,publicationState:{},externalPostState:{},externalPostQueue:[],cloudCards:{},keyRevoked:false,spaceFolders:{},syncSpaces:{},pathRecordsBySpace:{},baselines:{},baselinesByLocale:{},pathRecords:{},allowAutomation:false,autoSync:true,previewOpened:false,layoutVersion:0,propertiesBefore:null};
 const LOCALES=['zh-CN','en'];
 // The RSSD tabs, in order: each is one view of the open work, so Obsidian's own tab bar is where you choose
 // between them.
@@ -342,35 +342,67 @@ class CodeModal extends Modal{
  onClose(){this.contentEl.empty();this.onCancel?.();}
 }
 
-// Says a work was posted on a platform RSSD does not publish to. The account is remembered per platform on this
-// vault; the link is optional. The record names the work's Center edition and, through the device key, who posted.
-class MarkPostModal extends Modal{
- constructor(app,plugin,file,destination){super(app);this.plugin=plugin;this.file=file;this.destination=EXTERNAL_POST_DESTINATIONS.includes(destination)?destination:EXTERNAL_POST_DESTINATIONS[0];}
+// The external-post tags of one edition: tick the ones that are true now, from the organization's shared list. Tags
+// are people's own words ("文章已发", "贴图待发"); the platform only gives a tag its icon. A tag not in the list yet is
+// made here, and then everyone picks it. Who changed what is taken from the device key at the Center.
+class TagPickerModal extends Modal{
+ constructor(app,plugin,file){super(app);this.plugin=plugin;this.file=file;}
  onOpen(){
-  const {contentEl}=this,plugin=this.plugin,accounts=plugin.settings.externalPostAccounts??={},target=plugin.postTarget(this.file);
-  contentEl.createEl('h3',{text:'标记为已外发'});
-  contentEl.createEl('p',{text:'记录这篇（第 '+target.revision+' 版）已经发到哪个平台。团队在 Center 和作品列表里都能看到是谁、什么时候发的。'});
-  const reminder=contentEl.createEl('p',{cls:'rssd-mark-reminder'});
-  let account=accounts[this.destination]||'',url='',accountInput;
-  const remind=()=>{const text=postReminder(plugin.postsOfFile(this.file),this.destination,target.revision);reminder.setText(text||'');reminder.toggle(!!text);};
-  new Setting(contentEl).setName('平台').addDropdown(d=>{for(const id of EXTERNAL_POST_DESTINATIONS)d.addOption(id,DESTINATION_LABELS[id]||id);d.setValue(this.destination).onChange(v=>{this.destination=v;account=accounts[v]||'';accountInput?.setValue(account);remind();});});
-  new Setting(contentEl).setName('账号').setDesc('选填，例如公众号名称').addText(t=>{accountInput=t;t.setValue(account).onChange(v=>{account=v;});});
-  new Setting(contentEl).setName('链接').setDesc('选填，帖子的 https 地址').addText(t=>{t.setPlaceholder('https://').onChange(v=>{url=v;});t.inputEl.style.width='18em';});
-  remind();
+  const {contentEl}=this,plugin=this.plugin,target=plugin.postTarget(this.file);
+  contentEl.addClass('rssd-tag-picker');
+  contentEl.createEl('h3',{text:'外发标签'});
+  contentEl.createEl('p',{text:'勾上现在属实的标签（第 '+target.revision+' 版），去掉不再属实的。标签的意思就是它的字面意思；平台只决定图标。'});
+  const current=plugin.tagsOfFile(this.file),chosen=new Set(Object.keys(current));
+  let url='';
+  const list=contentEl.createDiv({cls:'rssd-tag-picker-list'});
+  const draw=()=>{
+   list.empty();
+   const byId=plugin.postTagsById(target.workspaceId),shown=Object.values(byId).filter(tag=>!tag.retiredAt||chosen.has(tag.id)||current[tag.id]);
+   const groups=postTagGroups(shown,{all:true});
+   if(!groups.length)list.createDiv({cls:'setting-item-description',text:'标签清单还是空的，或还没从 Center 读到。可以在下面新建一个。'});
+   for(const group of groups){
+    list.createEl('h4',{text:group.retired?'已停用':group.group||'未分组'});
+    for(const tag of group.tags){
+     const row=list.createEl('label',{cls:'rssd-tag-picker-row'});
+     const box=row.createEl('input',{type:'checkbox'});box.checked=chosen.has(tag.id);
+     // A retired tag can be taken off but not put on again.
+     box.disabled=!!tag.retiredAt&&!chosen.has(tag.id);
+     box.addEventListener('change',()=>{if(box.checked)chosen.add(tag.id);else chosen.delete(tag.id);});
+     setIcon(row.createSpan({cls:'rssd-tag-icon'}),tagIcon(tag));
+     row.createSpan({text:tag.text});
+     if(tag.platform&&POST_PLATFORMS[tag.platform]&&POST_PLATFORMS[tag.platform].label!==group.group)row.createSpan({cls:'rssd-tag-platform',text:POST_PLATFORMS[tag.platform].label});
+     const entry=current[tag.id];if(entry)row.setAttribute('aria-label','已挂上，第 '+entry.revision+' 版'+(entry.actorName?'，'+entry.actorName:''));
+    }
+   }
+  };
+  draw();
+  new Setting(contentEl).setName('链接').setDesc('选填，帖子的 https 地址，记在这次新勾上的标签上').addText(t=>{t.setPlaceholder('https://').onChange(v=>{url=v;});t.inputEl.style.width='18em';});
+  // A new tag: its own words, a group to sit in, and a platform for the icon.
+  const create=contentEl.createEl('details',{cls:'rssd-tag-picker-new'});create.createEl('summary',{text:'清单里没有？新建一个标签'});
+  let text='',group='',platform='';
+  const groupsKnown=[...new Set(Object.values(plugin.postTagsById(target.workspaceId)).map(tag=>tag.group).filter(Boolean))];
+  new Setting(create).setName('标签文字').setDesc('最多 20 个字，例如“视频待剪”').addText(t=>t.onChange(v=>{text=v;}));
+  new Setting(create).setName('组').setDesc('选填，例如“小红书”').addText(t=>{t.onChange(v=>{group=v;});const id='rssd-tag-groups';t.inputEl.setAttribute('list',id);const options=create.createEl('datalist',{attr:{id}});for(const g of groupsKnown)options.createEl('option',{value:g});});
+  new Setting(create).setName('平台').setDesc('只决定图标').addDropdown(d=>{d.addOption('','不选');for(const [id,info] of Object.entries(POST_PLATFORMS))d.addOption(id,info.label);d.onChange(v=>{platform=v;});});
+  new Setting(create).addButton(b=>b.setButtonText('新建并勾上').onClick(async()=>{
+   b.setDisabled(true);
+   try{const tag=await plugin.createPostTag(target.workspaceId,{text,group,platform});chosen.add(tag.id);draw();new Notice('已新建标签：'+tagName(tag),5000);create.open=false;}
+   catch(error){new Notice('没有新建：'+(error?.message||error),8000);}
+   finally{b.setDisabled(false);}
+  }));
   const submit=async()=>{
    try{
-    await plugin.notePost(this.file,{kind:'marked',destination:this.destination,url:url.trim()||undefined,account:account.trim()||undefined},{wait:true});
-    if(account.trim())accounts[this.destination]=account.trim();else delete accounts[this.destination];
-    await plugin.saveSettings().catch(()=>{});
-    new Notice('已标记为发到'+(DESTINATION_LABELS[this.destination]||this.destination)+'。',5000);this.close();
-   }catch(error){new Notice(error?.code==='invalid_url'?'链接要以 https:// 开头。':'没有标记：'+(error?.message||error),8000);}
+    const changed=await plugin.setPostTags(this.file,[...chosen],{url:url.trim()||undefined});
+    new Notice(changed?'外发标签已更新。':'外发标签没有变化。',5000);this.close();
+   }catch(error){new Notice(error?.code==='invalid_url'?'链接要以 https:// 开头。':'没有保存：'+(error?.message||error),8000);}
   };
-  new Setting(contentEl).addButton(b=>b.setButtonText('取消').onClick(()=>this.close())).addButton(b=>b.setButtonText('标记').setCta().onClick(()=>void submit()));
+  new Setting(contentEl).addButton(b=>b.setButtonText('取消').onClick(()=>this.close())).addButton(b=>b.setButtonText('保存').setCta().onClick(()=>void submit()));
+  // Read the list again, so a tag a colleague made a minute ago is there.
+  void plugin.refreshPostTags(target.workspaceId).then(changed=>{if(changed&&this.contentEl.isConnected)draw();});
  }
  onClose(){this.contentEl.empty();}
 }
 
-// The first thing a new vault shows: paste a key, or get one. What the key covers decides what the vault holds.
 class WelcomeModal extends Modal{
  constructor(app,plugin){super(app);this.plugin=plugin;}
  onOpen(){
@@ -453,8 +485,8 @@ export default class RssdPlugin extends Plugin{
    const file=this.app.workspace.getActiveFile();if(!file||!this.isWork(file))return false;if(!checking)void this.copyCardStyleBrief(file);return true;}});
   this.addCommand({id:'copy-article',name:'Copy this work as a formatted article',checkCallback:checking=>{
    const file=this.app.workspace.getActiveFile();if(!file||!this.isWork(file))return false;if(!checking)void this.copyForWechat(file);return true;}});
-  this.addCommand({id:'mark-external-post',name:'Mark this work as posted (公众号 / 小红书)…',checkCallback:checking=>{
-   const file=this.app.workspace.getActiveFile();if(!file||!this.isWork(file))return false;if(!checking)this.markPosted(file);return true;}});
+  this.addCommand({id:'tag-external-post',name:'External-post tags of this work (外发标签)…',checkCallback:checking=>{
+   const file=this.app.workspace.getActiveFile();if(!file||!this.isWork(file))return false;if(!checking)this.tagWork(file);return true;}});
   for(const [type,id] of SIDEBAR_VIEWS)this.registerView(type,leaf=>new LayoutPreview(leaf,this,type,id));
   // Panels saved by earlier versions open as the article view until the sidebar is arranged.
   for(const type of ['rssd-preview','rssd-wechat'])this.registerView(type,leaf=>new LayoutPreview(leaf,this,type,'article'));
@@ -793,7 +825,7 @@ export default class RssdPlugin extends Plugin{
    menu.addItem(item=>item.setTitle('Work details').setIcon('info').onClick(()=>this.openDetails()));
    menu.addItem(item=>item.setTitle('Preview layout').setIcon('file-text').onClick(()=>this.openPreview()));
    menu.addItem(item=>item.setTitle('Copy as formatted article').setIcon('copy').onClick(()=>this.copyForWechat(active)));
-   menu.addItem(item=>item.setTitle('Mark as posted…').setIcon('send').onClick(()=>this.markPosted(active)));
+   menu.addItem(item=>item.setTitle('External-post tags…').setIcon('tags').onClick(()=>this.tagWork(active)));
   }
   menu.addSeparator();
   if(loggedIn)menu.addItem(item=>item.setTitle('Log in again').setIcon('log-in').onClick(login));
@@ -914,8 +946,8 @@ export default class RssdPlugin extends Plugin{
   for(const leaf of this.app.workspace?.getLeavesOfType?.('rssd-works')||[])leaf.view?.render?.();
  }
  /**
-  * Where each work of every synced space has gone outside RSSD (公众号, 小红书), from the Center's external-post
-  * records (external-posts.mjs). A space whose Center does not keep them, or a failed read, keeps the old state.
+  * The shared external-post tag list and the tags each work of every synced space carries, from the Center
+  * (external-posts.mjs). A space whose Center does not keep them, or a failed read, keeps the old state.
   */
  async refreshExternalPosts(spaces=this.syncSpaces()){
   let client;try{client=this.client();}catch{return;}
@@ -925,32 +957,74 @@ export default class RssdPlugin extends Plugin{
     if(!await client.externalPostsSupported(space))continue;
     const rows=[];
     for(let offset=0;offset<5000;offset+=500){const page=await client.externalPosts({workspaceId:space,limit:500,offset});rows.push(...page);if(page.length<500)break;}
-    state[space]=latestExternalPosts(rows);
+    state[space]=spacePostState(await client.externalPostTags(),rows);
    }catch(error){console.error('RSSD external posts',space,error?.status,error?.code,error?.message);}
   }
   await this.saveSettings().catch(()=>{});
-  for(const leaf of this.app.workspace?.getLeavesOfType?.('rssd-works')||[])leaf.view?.render?.();
+  this.redrawWorks();
  }
+ redrawWorks(){for(const leaf of this.app.workspace?.getLeavesOfType?.('rssd-works')||[])leaf.view?.render?.();}
+ /** Read one space's tag list again; true when it changed. */
+ async refreshPostTags(space){
+  try{
+   const client=this.client();if(!await client.externalPostsSupported(space))return false;
+   const tags=(await client.externalPostTags()).map(postTag).filter(Boolean),state=this.settings.externalPostState??={};
+   const before=JSON.stringify(state[space]?.tags||[]);
+   state[space]={current:{},...state[space],tags};
+   if(JSON.stringify(tags)===before)return false;
+   await this.saveSettings().catch(()=>{});this.redrawWorks();return true;
+  }catch{return false;}
+ }
+ /** One space's tags by ID, retired ones included. */
+ postTagsById(space){return tagsById(this.settings.externalPostState,space);}
+ /** Every tag of every synced space by ID (one organization's list is the same in each), for the Works filter. */
+ allPostTags(){return Object.assign({},...Object.keys(this.settings.externalPostState||{}).map(space=>this.postTagsById(space)));}
  /** The Center edition a note is, for an external-post record; null when the note is not linked to one. */
  postTarget(file){return postTarget(this.settings,{space:this.spaceOf(file),properties:this.app.metadataCache.getFileCache(file)?.frontmatter});}
- /** Where this edition has gone: {destination: {posted, used}} (see external-posts.mjs). */
- postsOfFile(file){const target=this.postTarget(file);return target?postsOf(this.settings.externalPostState,{space:target.workspaceId,...target}):{};}
+ /** The tags this edition carries, with ones changed here and not sent yet (see editionTags). */
+ tagsOfFile(file){const target=this.postTarget(file);return target?editionTags(this.settings.externalPostState,this.settings.externalPostQueue,{space:target.workspaceId,...target}):{};}
  /**
-  * Queue one external-post record and try to send it. `value` holds kind, destination and the kind's fields.
-  * With `wait`, returns once the queue was sent (or found unreachable). Returns the request, or null when the note
-  * has no Center edition yet (nothing to name).
+  * Queue one external-post record and try to send it. `value` holds kind and the kind's fields. With `wait`,
+  * returns once the queue was sent (or found unreachable). Returns the request, or null when the note has no Center
+  * edition yet (nothing to name).
   */
  async notePost(file,value,{wait=false}={}){
   const target=this.postTarget(file);if(!target)return null;
   const request=queuePost(this.settings,{...target,requestKey:crypto.randomUUID(),...value});
   await this.saveSettings().catch(()=>{});
-  // A person waiting on a mark or a withdrawal sees it at the Center at once; a copy does not wait.
+  // A person changing tags sees it at the Center at once; a copy does not wait.
   if(wait)await this.flushExternalPosts();else void this.flushExternalPosts();
   return request;
  }
  /**
-  * After a copy or an export: record that the work was taken out, and offer to mark it as posted. A copy made on
-  * a phone is not recorded (the plug-in is read-only there). A failure here never spoils the copy itself.
+  * Make the edition carry exactly the `chosen` tags: put on the new ones (with an optional post link) and take off
+  * the rest. Every change is checked by the contract before anything is queued. Returns how many changes were made.
+  */
+ async setPostTags(file,chosen,{url}={}){
+  const target=this.postTarget(file);if(!target)return 0;
+  const {add,remove}=tagChanges(this.tagsOfFile(file),chosen,this.postTagsById(target.workspaceId));
+  const values=[...add.map(tagId=>({kind:'tagged',tagId,url})),...remove.map(tagId=>({kind:'untagged',tagId}))];
+  if(!values.length)return 0;
+  // Check all first, so a bad link refuses the whole change rather than half of it.
+  const keys=values.map(()=>crypto.randomUUID()),probe={externalPostQueue:[]};
+  values.forEach((value,i)=>queuePost(probe,{...target,requestKey:keys[i],...value}));
+  values.forEach((value,i)=>queuePost(this.settings,{...target,requestKey:keys[i],...value}));
+  await this.saveSettings().catch(()=>{});this.redrawWorks();
+  await this.flushExternalPosts();
+  return values.length;
+ }
+ /** Add a tag to the shared list (needs the Center). Returns the tag, which may be one already in use with these words. */
+ async createPostTag(space,{text,group,platform}){
+  const tag=postTag(await this.client().createExternalPostTag({text,group:group||undefined,platform:platform||undefined,requestKey:crypto.randomUUID()}));
+  if(!tag)throw Error('The Center returned no tag');
+  const state=this.settings.externalPostState??={},entry=state[space]??={tags:[],current:{}};
+  entry.tags=[...(entry.tags||[]).filter(item=>item.id!==tag.id),tag];
+  await this.saveSettings().catch(()=>{});
+  return tag;
+ }
+ /**
+  * After a copy or an export: record that the work was taken out. A copy made on a phone is not recorded (the
+  * plug-in is read-only there). A failure here never spoils the copy itself.
   */
  async recordOutput(file,{kind,destination,manifest}){
   if(Platform.isMobile)return;
@@ -958,29 +1032,25 @@ export default class RssdPlugin extends Plugin{
    await this.notePost(file,{kind,destination,manifestHash:await manifestHash(manifest),style:String(manifest?.style||'').slice(0,80)||undefined,engineVersion:String(manifest?.engine?.version||this.manifest?.version||'').slice(0,40)||undefined});
   }catch(error){console.error('RSSD external post',kind,error?.code,error?.message);}
  }
- /** Before a copy or an export, say so if the work was already posted to that destination. Never blocks. */
- remindPosted(file,destination){
-  const text=postReminder(this.postsOfFile(file),destination,this.postTarget(file)?.revision);
+ /** Before a copy or an export, repeat the tags of that platform the work already carries. Never blocks. */
+ remindPosted(file,platform){
+  const target=this.postTarget(file);if(!target)return;
+  const text=tagReminder(this.tagsOfFile(file),this.postTagsById(target.workspaceId),platform);
   if(text)new Notice(text,10000);
  }
- /** A notice with a button that opens the mark-as-posted dialog for `destination`. */
- offerMark(file,message,destination,timeout=10000){
+ /** A notice with a button that opens the tag picker. */
+ offerTags(file,message,timeout=10000){
   if(Platform.isMobile||!this.postTarget(file)){new Notice(message,timeout);return;}
   const fragment=document.createDocumentFragment();fragment.append(message+' ');
-  const button=fragment.createEl('button',{text:'已发出？标记一下'});
+  const button=fragment.createEl('button',{text:'挂外发标签…'});
   const notice=new Notice(fragment,timeout);
-  button.addEventListener('click',event=>{event.stopPropagation();notice.hide();this.markPosted(file,destination);});
+  button.addEventListener('click',event=>{event.stopPropagation();notice.hide();this.tagWork(file);});
  }
- /** Open the dialog that records a work as posted on a platform. */
- markPosted(file,destination){
+ /** Open the tag picker of a work. */
+ tagWork(file){
   if(Platform.isMobile){new Notice('RSSD is read-only on mobile');return;}
-  if(!this.postTarget(file)){new Notice('Save this work to the Center first: only a work the Center has can be marked as posted.',8000);return;}
-  new MarkPostModal(this.app,this,file,destination).open();
- }
- /** Take back one mark (a new record names it; nothing is deleted). */
- async withdrawPost(file,record){
-  const target=this.postTarget(file);if(!target)return null;
-  return this.notePost(file,{kind:'withdrawn',destination:record.destination,revision:record.revision,withdraws:record.id},{wait:true});
+  if(!this.postTarget(file)){new Notice('Save this work to the Center first: only a work the Center has can carry external-post tags.',8000);return;}
+  new TagPickerModal(this.app,this,file).open();
  }
  /**
   * Send queued external-post records. Records wait while the Center cannot be reached or does not keep them yet;
@@ -1415,7 +1485,7 @@ export default class RssdPlugin extends Plugin{
    const result=await this.wechatResult(file,undefined,options);
    await copyRich(result);
    void this.recordOutput(file,{kind:'copied',destination:OUTPUT_DESTINATION.article,manifest:result.manifest});
-   this.offerMark(file,'Copied as a formatted article'+(result.images?' with '+result.images+(result.images===1?' image':' images'):'')+'. Paste it into your editor and put the title in the editor\'s own title field; the small title plate in the header is meant to stay.',OUTPUT_DESTINATION.article,10000);
+   this.offerTags(file,'Copied as a formatted article'+(result.images?' with '+result.images+(result.images===1?' image':' images'):'')+'. Paste it into your editor and put the title in the editor\'s own title field; the small title plate in the header is meant to stay.',10000);
    if(result.missing.length)new Notice('Left out '+result.missing.length+' image'+(result.missing.length===1?'':'s')+' not found in '+MEDIA_FOLDER+'/: '+result.missing.join(', '),10000);
    return result;
   }catch(error){console.error('RSSD article copy',error);new Notice('Could not copy the article: '+error.message,10000);}
@@ -1558,7 +1628,7 @@ export default class RssdPlugin extends Plugin{
    try{this.app.saveLocalStorage?.(CARD_EXPORT_KEY,parent);}catch{}
    reveal(d,folder);
    void this.recordOutput(file,{kind:'exported',destination:OUTPUT_DESTINATION.cards,manifest:cards.manifest});
-   this.offerMark(file,'已导出 '+cards.pages.length+' 张卡片'+(cards.post?.all?'和文案':'')+'：'+folder,OUTPUT_DESTINATION.cards,10000);
+   this.offerTags(file,'已导出 '+cards.pages.length+' 张卡片'+(cards.post?.all?'和文案':'')+'：'+folder,10000);
    return folder;
   }catch(error){console.error('RSSD cards export',error);new Notice('Could not export the cards: '+error.message,10000);return null;}
  }
@@ -1899,7 +1969,9 @@ class WorksFilterPanel{
   options(group('阶段'),'stages',(view.plugin.topicPool?.enabled()?['topic','draft','published']:['draft','published']).map(value=>({value,name:STAGE_LABELS[value],count:c.stages[value]||0})));
   segments(group('Show'),'status',[['all','All',c.status.all],['edited','Edited',c.status.edited],['check','To check',c.status.check]],f.status,id=>set({...view.filterState,status:id}));
   if(c.locale.en)segments(group('Language'),'locale',[['zh-CN','中文',c.locale['zh-CN']],['en','English',c.locale.en]],f.locale,id=>set({...view.filterState,locale:id}));
-  options(group('外发'),'posted',POSTED.map(value=>({value,name:POSTED_LABELS[value],count:c.posted.get(value)||0})));
+  // External-post tags in the list's order, then "none"; a tag chosen before but no longer listed stays choosable.
+  const tags=view.plugin.allPostTags(),tagIds=[...postTagGroups(Object.values(tags),{all:true}).flatMap(g=>g.tags.map(tag=>tag.id)).filter(id=>c.postTags.get(id)||f.postTags.includes(id)||!tags[id].retiredAt),...f.postTags.filter(id=>id!==NOT_TAGGED&&!tags[id])];
+  if(tagIds.length||f.postTags.length)options(group('外发标签'),'postTags',[...tagIds.map(value=>({value,name:tagName(tags[value]),count:c.postTags.get(value)||0})),{value:NOT_TAGGED,name:'没有外发标签',count:c.postTags.get(NOT_TAGGED)||0}]);
   options(group('卡片版本'),'cardVariants',Object.entries(CARD_VARIANTS).map(([value,name])=>({value,name,count:c.cardVariants.get(value)||0})));
   // Sections in the site's order, then any the site does not name.
   // A vault of several spaces can be narrowed to some of them; with one space there is nothing to choose.
@@ -1998,7 +2070,7 @@ class WorksView extends ItemView{
     section:this.plugin.multiSpace()?space+'/'+sectionId:sectionId,type:this.plugin.workType(file),
     publication:publicationOf(this.plugin.settings.publicationState?.[space],{workId:baselineBucket(this.plugin.settings,space,String(p['rssd-locale']||'zh-CN'))?.[String(p['rssd-id'])]?.workId,locale:String(p['rssd-locale']||'zh-CN'),title:String(p.title||'')}),author:String(p.author??''),category:String(p.category??''),
     version:p['rssd-version'],publishedVersion:p['rssd-published-version'],
-    posts:postsOf(this.plugin.settings.externalPostState,{space,workId:baselineBucket(this.plugin.settings,space,String(p['rssd-locale']||'zh-CN'))?.[String(p['rssd-id'])]?.workId,locale:String(p['rssd-locale']||'zh-CN')}),
+    postTags:editionTags(this.plugin.settings.externalPostState,this.plugin.settings.externalPostQueue,{space,workId:baselineBucket(this.plugin.settings,space,String(p['rssd-locale']||'zh-CN'))?.[String(p['rssd-id'])]?.workId,locale:String(p['rssd-locale']||'zh-CN')}),
     media:(this.app.metadataCache.getFileCache(file)?.embeds||[]).map(embed=>mediaName(embed.link)).filter(Boolean)});
   }
   // Topics share the list, so one filter (the 阶段 facet) shows ideas, drafts and published works together.
@@ -2130,7 +2202,7 @@ class WorksView extends ItemView{
   this.filterButton.toggleClass('is-active',n>0);this.filterBadge.setText(n?String(n):'');this.filterBadge.toggle(n>0);
   this.filterButton.setAttribute('aria-label',n?'Filter: '+(this.counts?.dates??'')+' works listed':'Filter the works');
   this.active.empty();
-  const chips=activeChips(f,{sectionName:id=>this.sectionName(id),spaceName:id=>this.spaceName(id)});
+  const postTags=this.plugin.allPostTags(),chips=activeChips(f,{sectionName:id=>this.sectionName(id),spaceName:id=>this.spaceName(id),tagName:id=>tagName(postTags[id])});
   for(const chip of chips){
    const tag=this.active.createEl('button',{cls:'rssd-works-tag'});tag.createSpan({text:chip.text});setIcon(tag.createSpan({cls:'rssd-works-tag-x'}),'x');
    tag.setAttribute('aria-label','Remove this filter');tag.addEventListener('click',()=>this.setFilter(withoutChip(this.filterState,chip)));
@@ -2194,7 +2266,7 @@ class WorksView extends ItemView{
   const other=work.locale==='en'?'zh-CN':'en',doc=this.pairs?.document(work);
   if(doc&&this.pairs.has(other,doc,work))mark('languages',other==='en'?'EN':'中',other==='en'?'有英文版':'有中文版');
   for(const item of cardAttention({...work,checks:writer?.checks}))mark(item.icon,'',item.title,item.tone);
-  for(const item of postMarks(work.posts,Number(work.version)||0))mark('send',item.text,item.title,item.tone);
+  for(const item of tagChips(work.postTags,this.plugin.postTagsById(work.space),Number(work.version)||0))mark(item.icon,item.text,item.title,item.tone);
   // Who wrote it, on which machine: always shown, so a missing record is visible too.
   const label=writerLabel(writer),line=card.createDiv({cls:'rssd-works-writer'+(label?'':' is-missing')});
   setIcon(line.createSpan({cls:'rssd-works-fact-icon'}),'bot');line.createSpan({text:writer===undefined?'…':label||'未记录'});
@@ -2861,8 +2933,8 @@ class WorkDetails{
   const text=await this.syncState(file,work);if(seq===this.seq)state.setText(text);
  }
  /**
-  * Where this edition went outside RSSD: every external-post record, newest first, with a way to mark it as posted
-  * and to take back a mark. Shown only when the space's Center keeps external posts.
+  * The external-post tags this edition carries and its whole record (copies, card exports, tags put on and taken
+  * off), newest first, with the way to change the tags. Shown only when the space's Center keeps external posts.
   */
  posts(el,file,seq){
   const plugin=this.plugin,target=plugin.postTarget(file);if(!target)return;
@@ -2873,21 +2945,19 @@ class WorkDetails{
    return client.externalPosts({workId:target.workId,locale:target.locale,limit:200});
   })().then(rows=>{
    if(seq!==this.seq||!rows)return;box.show();
-   box.createDiv({cls:'rssd-details-label',text:'外发记录'});
-   const queued=(plugin.settings.externalPostQueue||[]).filter(item=>item.request?.workId===target.workId&&item.request.locale===target.locale).length;
-   const lines=postHistory(rows,target);
-   if(!lines.length)box.createDiv({cls:'rssd-details-note',text:'还没有外发记录。复制排版、导出卡片会自动记一笔；发出去之后在这里标记。'});
-   for(const line of lines){
-    const row=box.createDiv({cls:'rssd-details-row'});
-    const text=row.createSpan({cls:'rssd-details-value',text:line.text});if(line.withdrawn){text.style.textDecoration='line-through';text.setAttribute('aria-label','已撤销');}
-    if(line.url)row.createEl('a',{text:'链接',href:line.url});
-    if(line.kind==='marked'&&!line.withdrawn&&!Platform.isMobile){
-     const undo=row.createEl('button',{text:'撤销'});
-     undo.addEventListener('click',async()=>{undo.disabled=true;try{await plugin.withdrawPost(file,rows.find(r=>r.id===line.id));new Notice('已撤销这条标记。',5000);void this.show(file);}catch(error){undo.disabled=false;new Notice('没有撤销：'+(error?.message||error),8000);}});
-    }
+   box.createDiv({cls:'rssd-details-label',text:'外发标签'});
+   const byId=plugin.postTagsById(target.workspaceId),chips=tagChips(plugin.tagsOfFile(file),byId,target.revision);
+   const holder=box.createDiv({cls:'rssd-works-facts'});
+   if(!chips.length)box.createDiv({cls:'rssd-details-note',text:'还没挂外发标签。复制排版、导出卡片会自动记一笔；发出去、待发什么，都可以挂标签说明。'});
+   for(const chip of chips){const item=holder.createSpan({cls:'rssd-works-fact'+(chip.tone?' rssd-works-status is-'+chip.tone:'')});setIcon(item.createSpan({cls:'rssd-works-fact-icon'}),chip.icon);item.createSpan({text:chip.text});item.setAttribute('aria-label',chip.title);}
+   if(!Platform.isMobile){const edit=box.createEl('button',{text:'外发标签…'});edit.addEventListener('click',()=>plugin.tagWork(file));}
+   const lines=postHistory(rows,target,byId);
+   if(lines.length){
+    const history=box.createEl('details');history.createEl('summary',{text:'外发记录（'+lines.length+'）'});
+    for(const line of lines){const row=history.createDiv({cls:'rssd-details-row'});row.createSpan({cls:'rssd-details-value',text:line.text});if(line.url)row.createEl('a',{text:'链接',href:line.url});}
    }
+   const queued=(plugin.settings.externalPostQueue||[]).filter(item=>item.request?.workId===target.workId&&item.request.locale===target.locale).length;
    if(queued)box.createDiv({cls:'rssd-details-note',text:queued+' 条记录还在等待发到 Center。'});
-   if(!Platform.isMobile){const mark=box.createEl('button',{text:'标记为已外发…'});mark.addEventListener('click',()=>plugin.markPosted(file));}
   },error=>{if(seq!==this.seq)return;box.show();box.createDiv({cls:'rssd-details-note',text:'外发记录读取失败：'+(error?.message||error)});});
  }
  /** One editable field: label, input, and a count for each output that limits it. Saved when you leave the field. */
