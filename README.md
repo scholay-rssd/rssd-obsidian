@@ -154,6 +154,14 @@ Nothing local or unmerged goes into a release. `--dry-run --out <folder>` builds
 
 Release builds carry their version and update themselves. A development build (`npm run build`) installs a signed release only when you check from Settings → RSSD or the command.
 
+## Agent conversation (prototype)
+
+On a computer, the ribbon's robot icon (or the command **Open the agent conversation**) opens a conversation with a coding agent as a tab of the main area. When a work's note or previews are open, the conversation takes the middle and they stay to its right. The plug-in starts the agent installed on this computer over the Agent Client Protocol (`src/acp.mjs`, `src/agent-chat.mjs`): Claude Code through `claude-agent-acp`, Codex through `codex-acp`, or Cursor's `cursor-agent acp`. The agent uses its own sign-in and settings, works in the vault's folder, and each message points it at the work in front.
+
+The plug-in gives the agent no file or terminal access of its own; the agent uses its own tools, and every permission it asks for is shown as buttons in the conversation. Whether it asks is the agent's own mode. Claude Code is put into its ask-first mode when the conversation starts, whatever its settings say; for the other agents the line under the message box shows the mode they are in. A change the agent makes to a linked work is an edit like any other, so automatic sync saves it to the Center as a private draft.
+
+Not done yet: keeping a conversation after its tab closes, choosing the model or mode, RSSD's own writing tools and Center production, and opening a work to the right when the conversation is the only tab.
+
 ## Not yet
 
 Publishing, live production logs, the chat sidebar, merge view, logged-in source pages, and renaming or deleting works from the vault.

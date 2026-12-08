@@ -2,6 +2,7 @@
 // state, and save edits back as private drafts. Publishing is never done here.
 import {Plugin,PluginSettingTab,Setting,SecretComponent,Notice,Modal,requestUrl,apiVersion,parseYaml,stringifyYaml,Platform,TFile,normalizePath,ItemView,MarkdownRenderer,Component,Menu,setIcon,getIcon} from 'obsidian';
 import {OUTPUT_ATTRIBUTE,inOutput,stripReadingMarks} from './reading-marks.mjs';
+import {AgentChatView,AGENT_CHAT_VIEW,AGENT_CHAT_STYLE} from './agent-chat-view.mjs';
 import {createCenterClient,centerOrigin} from './center-client.mjs';
 import {OperationGate,automationRequest,recordedOperation,diagnosticError} from './operations.mjs';
 import {deviceLogin} from './device-login.mjs';
@@ -48,7 +49,7 @@ export const DEFAULT_ORIGIN=typeof RSSD_DEFAULT_ORIGIN==='string'?RSSD_DEFAULT_O
 const RELEASE_KEY=typeof RSSD_RELEASE_KEY==='string'&&RSSD_RELEASE_KEY?RSSD_RELEASE_KEY:null;
 // The version a release build was built as. A development build has none and updates only on a manual check.
 const BUILD_VERSION=typeof RSSD_BUILD_VERSION==='string'?RSSD_BUILD_VERSION:'';
-const DEFAULTS={...POOL_DEFAULTS,tokenSecret:'',pluginUpdates:true,skippedPluginRelease:null,origin:'',readerSpace:'',readerLocale:'zh-CN',readerDrafts:false,deviceName:'',workspaceId:'',layout:'',center:false,publicationState:{},externalPostState:{},externalPostQueue:[],cloudCards:{},keyRevoked:false,spaceFolders:{},syncSpaces:{},pathRecordsBySpace:{},baselines:{},baselinesByLocale:{},pathRecords:{},allowAutomation:false,autoSync:true,previewOpened:false,layoutVersion:0,propertiesBefore:null};
+const DEFAULTS={...POOL_DEFAULTS,tokenSecret:'',pluginUpdates:true,skippedPluginRelease:null,origin:'',readerSpace:'',readerLocale:'zh-CN',readerDrafts:false,deviceName:'',workspaceId:'',layout:'',center:false,publicationState:{},externalPostState:{},externalPostQueue:[],cloudCards:{},keyRevoked:false,spaceFolders:{},syncSpaces:{},pathRecordsBySpace:{},baselines:{},baselinesByLocale:{},pathRecords:{},allowAutomation:false,autoSync:true,previewOpened:false,chatAgent:'',layoutVersion:0,propertiesBefore:null};
 const LOCALES=['zh-CN','en'];
 // The RSSD tabs, in order: each is one view of the open work, so Obsidian's own tab bar is where you choose
 // between them.
@@ -466,6 +467,14 @@ export default class RssdPlugin extends Plugin{
   this.registerView('rssd-reader',leaf=>new ReaderView(leaf,this));
   this.addRibbonIcon('book-open','RSSD reader',()=>this.openReader());
   this.addCommand({id:'reader',name:'Read site articles online',callback:()=>this.openReader()});
+  // The agent conversation (prototype): a tab of the main area with the work's note and previews to its right.
+  // Computers only: the agent is a program started on this machine.
+  if(!Platform.isMobile){
+   this.registerView(AGENT_CHAT_VIEW,leaf=>new AgentChatView(leaf,this));
+   this.chatStyle=document.head.createEl('style',{text:AGENT_CHAT_STYLE});
+   this.addRibbonIcon('bot','智能体对话',()=>this.openAgentChat());
+   this.addCommand({id:'agent-chat',name:'Open the agent conversation (智能体对话)',callback:()=>this.openAgentChat()});
+  }
   // The front Article or Cards tab shows its styles, refresh and copy here, in the status bar, rather than across
   // its top (desktop; mobile has no status bar and keeps them at the top).
   if(!Platform.isMobile){this.previewSlot=this.addStatusBarItem();this.previewSlot.addClass('rssd-preview-slot');this.previewSlot.hide();}
@@ -678,6 +687,17 @@ export default class RssdPlugin extends Plugin{
  assertBinding(){
   if(centerOrigin(this.settings.origin)!==centerOrigin(this.settings.boundOrigin||this.settings.origin))throw Error('This login belongs to a different Center. Use a separate vault.');
   if(!this.multiSpace()&&this.settings.boundSpace&&this.settings.workspaceId!==this.settings.boundSpace)throw Error('This vault is bound to '+this.settings.boundSpace+'. Open a separate vault for another space.');
+ }
+ /** Show the agent conversation: to the left of the note and its previews when they are open, else as a tab. */
+ async openAgentChat(){
+  const workspace=this.app.workspace;
+  let leaf=workspace.getLeavesOfType(AGENT_CHAT_VIEW)[0];
+  if(!leaf){
+   const beside=[...EDITOR_VIEWS,'markdown'].flatMap(type=>workspace.getLeavesOfType(type)).find(other=>other.getRoot?.()===workspace.rootSplit);
+   leaf=beside?workspace.createLeafBySplit(beside,'vertical',true):workspace.getLeaf('tab');
+   await leaf.setViewState({type:AGENT_CHAT_VIEW,active:true});
+  }
+  workspace.revealLeaf(leaf);
  }
  async openReader(){
   if(!this.token()){new WelcomeModal(this.app,this).open();return;}
@@ -1170,7 +1190,7 @@ export default class RssdPlugin extends Plugin{
    return {loggedIn:true,spaces};
   }finally{if(modal){modal.onCancel=null;modal.close();}this.loginController=null;}
  }
- onunload(){this.unloaded=true;window.clearTimeout(this.updateCheckTimer);window.clearTimeout(this.cardsTimer);window.clearTimeout(this.reloadTimer);document.body.removeClass('rssd-one-row');this.autoSync?.stop();this.loginController?.abort();window.clearTimeout(this.titleTimer);this.refreshTitles({restore:true});this.titleStyle?.remove();this.drag?.clear();}
+ onunload(){this.unloaded=true;this.chatStyle?.remove();window.clearTimeout(this.updateCheckTimer);window.clearTimeout(this.cardsTimer);window.clearTimeout(this.reloadTimer);document.body.removeClass('rssd-one-row');this.autoSync?.stop();this.loginController?.abort();window.clearTimeout(this.titleTimer);this.refreshTitles({restore:true});this.titleStyle?.remove();this.drag?.clear();}
  workLabel(file){return file instanceof TFile&&this.isWork(file)?workLabel(this.app.metadataCache.getFileCache(file)?.frontmatter):null;}
  /** Paint titles and dates over ID file names in the explorer, tabs and note headers. Never renames a file. */
  refreshTitles({restore=false}={}){
