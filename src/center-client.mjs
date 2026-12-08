@@ -125,6 +125,12 @@ export function createCenterClient({http,origin,token}){
   privateNotes:(workspaceId,articleId,revision)=>request(editorial(workspaceId,'source-archives/private-notes/'+encodeURIComponent(articleId)+(revision?'?'+query({revision}):''))),
   /** What to ask about one work's published revision: the form sections that apply and this device's own answers. */
   annotationTarget:(workspaceId,articleId,locale)=>request('/annotations/target?'+query({workspaceId,articleId,locale})),
+  /** Whether the space's Center keeps external posts (`external-posts-v1`); only then are records sent. */
+  externalPostsSupported:async workspaceId=>(await capabilities(workspaceId)).includes('external-posts-v1'),
+  /** Add one external-post record (contracts/external-posts.mjs). Sending a request key again returns its record. */
+  recordExternalPost:body=>request('/external-posts',{method:'POST',body}),
+  /** External-post records, newest first, of a space or one work (workspaceId, workId, locale, since, limit, offset). */
+  externalPosts:options=>request('/external-posts?'+query(options)),
   /** Add one answer sheet. Never changes the work. */
   submitAnnotation:body=>request('/annotations',{method:'POST',body}),
   /** The card sets of a space (center/rssd/RENDITIONS.md): one page of summaries, `next` the cursor or null. */
