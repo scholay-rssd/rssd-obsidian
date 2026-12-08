@@ -250,7 +250,12 @@ export class AgentChatView extends ItemView{
   const file=this.work(),key=file?.path||'';if(this.contextKey===key)return;
   this.contextKey=key;this.contextEl.empty();if(!file)return;
   const chip=this.contextEl.createSpan({cls:'rssd-chat-file',attr:{title:'随这条消息发给智能体：'+file.path}});
-  setIcon(chip.createSpan(),'file-text');chip.createSpan({text:this.plugin.workLabel?.(file)?.title||file.basename});
+  setIcon(chip.createSpan(),'file-text');chip.createSpan({text:this.fileTitle(file.path)});
+ }
+ /** What a file chip reads: the work's title for a work note, else the file's name. */
+ fileTitle(path){
+  const file=this.app.vault.getAbstractFileByPath(path);
+  return (file instanceof TFile&&this.plugin.workLabel?.(file)?.title)||(file instanceof TFile?file.basename:String(path).split('/').pop());
  }
  /** Start over with the chosen agent. The agent is started at once, to show whether it answers and what it offers. */
  reset(){
@@ -396,7 +401,7 @@ export class AgentChatView extends ItemView{
      said.addEventListener('click',()=>{if(window.getSelection()?.toString())return;this.expanded.has(id)?this.expanded.delete(id):this.expanded.add(id);said.toggleClass('is-expanded',this.expanded.has(id));});
      if(item.links?.length){
       const files=box.createDiv({cls:'rssd-chat-files'});
-      for(const name of item.links){const chip=files.createSpan({cls:'rssd-chat-file',attr:{title:name}});setIcon(chip.createSpan(),'file-text');chip.createSpan({text:name.split('/').pop()});}
+      for(const name of item.links){const chip=files.createSpan({cls:'rssd-chat-file',attr:{title:name}});setIcon(chip.createSpan(),'file-text');chip.createSpan({text:this.fileTitle(name)});}
      }
      break;
     }
