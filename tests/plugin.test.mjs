@@ -188,7 +188,7 @@ test('tabs Obsidian has not loaded yet are named for their work too, even before
  p.app.vault={getAbstractFileByPath:path=>path===work.path?work:null};
  p.app.metadataCache={getFileCache:file=>file===work?{frontmatter:{title:'生存分析如何读懂未完的随访',date:'2026-10-19'}}:null};
  p.refreshTitles();
- assert.deepEqual(Object.fromEntries(texts),{note:'10-19 生存分析如何读懂未完的随访',article:'Article · 生存分析如何读懂未完的随访',cards:'Cards · 生存分析如何读懂未完的随访'});
+ assert.deepEqual(Object.fromEntries(texts),{note:'10-19 生存分析如何读懂未完的随访',article:'10-19 生存分析如何读懂未完的随访',cards:'10-19 生存分析如何读懂未完的随访'});
 });
 test('a list click keeps the note and both outputs in one section and replaces the work inside them',async()=>{
  const p=plugin(),root={},group={type:'tabs',children:[]},shown=[],revealed=[],leaves=[];

@@ -20,7 +20,7 @@ import {readerCatalog,filterCatalog,readerArticle,MEDIA_HOST} from './reader.mjs
 import {workLabel,labelText,tabTitle} from './titles.mjs';
 import {agoText,cardChips,cardStatus,cardAttention,shortDate,mediaName,noteFacts,lengthText,writerOf,writerLabel,isBrandLine} from './work-cards.mjs';
 import {internalNotes,hasOpenChecks,runHistory,rowNotes,anchorMatches} from './private-notes.mjs';
-import {WORK_FORMS,formOf,formTarget} from './work-tabs.mjs';
+import {WORK_FORMS,formOf,formTarget,tabPlan} from './work-tabs.mjs';
 import {spaceAnnotationState,withAnnotated,annotationStatus,nextToAnnotate} from './annotation-model.mjs';
 import {ANNOTATION_LABELS,emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,STATUS_LABELS,CHECK_HINT,WORK_TYPE_LABELS,TOPIC_STATE_LABELS,DATE_RANGES,SORTS} from './works-filter.mjs';
 import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
@@ -115,7 +115,10 @@ const TITLE_STYLE=`
 .rssd-preview-controls.is-in-header button.rssd-preview-tab.is-active{transform:none}
 .rssd-preview-controls.is-in-header .rssd-preview-info{display:none}
 .rssd-preview-controls.is-in-header .rssd-preview-actions{margin-left:0}
-.rssd-work-output .view-header-title-container{flex:1 1 60px;min-width:60px}
+/* In a narrow header the title gives way first (the tab already names the work), then the styles scroll. */
+.rssd-work-output .view-header-title-container{flex:1 1 0;min-width:0}
+.rssd-preview-controls.is-in-header .rssd-preview-styles{min-width:96px}
+.rssd-preview-controls.is-in-header .rssd-preview-actions,.rssd-preview-controls.is-in-header>button{flex:0 0 auto}
 /* In the status bar the controls are a compact row; another tab's controls take their place when it comes to the front. */
 .rssd-preview-controls button.rssd-preview-tab{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;height:24px;min-width:24px;padding:0 8px;margin:0;border:0;border-radius:5px;background:color-mix(in srgb,var(--rssd-accent) 12%,transparent);box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--rssd-accent) 22%,transparent);color:var(--rssd-accent);font-size:var(--font-ui-smaller);font-weight:var(--font-semibold);line-height:1;white-space:nowrap;cursor:pointer;transition:background .12s,box-shadow .12s,transform .12s}
 .rssd-preview-controls button.rssd-preview-tab.is-number{width:24px;padding:0;font-variant-numeric:tabular-nums}
@@ -278,6 +281,8 @@ const TITLE_STYLE=`
    bottom corners are drawn separately in the tab colour, so the flash left square notches there. */
 .workspace-split.mod-root .workspace-tab-header.is-flashing{background-color:var(--tab-background-active)!important;color:var(--tab-text-color-focused-active);mix-blend-mode:normal;border-radius:var(--tab-radius-active);transition:none}
 .workspace-split.mod-root .workspace-tab-header.is-flashing:not(.is-active){background-color:transparent!important}
+/* One tab per work: an output tab behind another is folded away, and in front it stands in for its work's note. */
+.workspace-tab-header.rssd-tab-folded{display:none}
 /* The same switch at the start of the header of a work's three tabs: which form this is, and the way to the others. */
 .rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:2px;margin:0 var(--size-4-2) 0 var(--size-2-2);padding:2px;border-radius:7px;background:var(--background-modifier-hover);-webkit-app-region:no-drag}
 .rssd-form-switch button{display:inline-flex;align-items:center;gap:4px;flex:none;height:22px;padding:0 9px;margin:0;border:0;border-radius:5px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:22px;cursor:pointer}
@@ -1387,7 +1392,7 @@ export default class RssdPlugin extends Plugin{
    const work=restore?null:this.workLabel(this.currentWork());
    for(const [type,id] of SIDEBAR_VIEWS)for(const leaf of this.app.workspace.getLeavesOfType(type)){
     if(leaf.view instanceof LayoutPreview)continue;
-    const title=tabTitle(PREVIEW_TARGETS.find(target=>target.id===id).label,work);
+    const title=Platform.isMobile?tabTitle(PREVIEW_TARGETS.find(target=>target.id===id).label,work):labelText(work);
     if(title)leaf.tabHeaderInnerTitleEl?.setText(title);
    }
   }catch(error){console.error('RSSD titles',error);}
@@ -1871,14 +1876,25 @@ export default class RssdPlugin extends Plugin{
   return true;
  }
  /**
-  * The same header for a work's three tabs (work-tabs.mjs): the switch between 编辑, 文章 and 卡片, then the
-  * work's date and title, then what that tab alone needs. 文章 stands in for the note's reading mode, so the note's
+  * One tab per work, with the same header in each of its forms (work-tabs.mjs): the tab bar lists the work once,
+  * and the header has the switch between 编辑, 文章 and 卡片, then the work's date and title, then what that form
+  * alone needs. 文章 stands in for the note's reading mode, so the note's
   * own reading-mode button is put away. Desktop only; `restore` undoes it, for unloading.
   */
  syncWorkTabs({restore=false}={}){
   if(Platform.isMobile)return;
   try{
-   const workspace=this.app.workspace;
+   const workspace=this.app.workspace,groups=new Set();
+   const typeOf=leaf=>leaf.view?.getViewType?.()||leaf.getViewState?.()?.type||'';
+   const workOf=leaf=>{const type=typeOf(leaf);if(type==='markdown'){const file=this.leafFile(leaf);return file&&this.isWork(file)?file:null;}return EDITOR_VIEWS.includes(type)?leaf.view?.titleFile||leaf.view?.file||null:null;};
+   // The tab bar lists a work once (tabPlan): fold the output tabs behind, and the note behind an output in front.
+   for(const type of ['markdown',...EDITOR_VIEWS])for(const leaf of workspace.getLeavesOfType?.(type)||[])if(leaf.parent?.type==='tabs')groups.add(leaf.parent);
+   for(const group of groups){
+    const members=(group.children||[]).filter(leaf=>leaf?.tabHeaderEl);
+    const front=typeof group.currentTab==='number'?group.children?.[group.currentTab]:group.currentTab;
+    const plan=restore?{folded:[],order:null}:tabPlan(members.map(leaf=>({type:typeOf(leaf),work:workOf(leaf)?.path||'',current:front?leaf===front:!!leaf.tabHeaderEl.hasClass?.('is-active')})));
+    members.forEach((leaf,index)=>{const el=leaf.tabHeaderEl;el.toggleClass?.('rssd-tab-folded',plan.folded.includes(index));if(el.style)el.style.order=plan.order?String(plan.order[index]):'';});
+   }
    for(const type of ['markdown',...EDITOR_VIEWS])for(const leaf of workspace.getLeavesOfType?.(type)||[]){
     const view=leaf.view,header=view?.containerEl?.querySelector?.('.view-header');if(!header)continue;
     const note=type==='markdown',file=note?this.leafFile(leaf):view.titleFile||view.file,work=!restore&&file&&this.isWork(file)?file:null;
@@ -2787,6 +2803,8 @@ class WorksView extends ItemView{
 // One preview panel for every layout a work can be exported in. The top tabs are the views and the tabs under
 // them are that view's styles. Views are named for what they produce, not for a platform: one view can serve
 // several destinations. Each says how to build its result and what its button does with it.
+// The header width, in px, below which an output's controls go back to being a row of the tab.
+const HEADER_ROOM=Object.freeze({article:700,cards:860});
 // The general article themes as the header names them; a theme not listed here keeps its own label.
 const THEME_NAMES=Object.freeze({classic:'经典',journal:'期刊',briefing:'简报',technical:'技术',visual:'图文'});
 const PREVIEW_TARGETS=[
@@ -2845,8 +2863,9 @@ class LayoutPreview extends ItemView{
   setIcon(this.actionButton,this.target.actionIcon);this.actionButton.setAttribute('aria-label',this.target.copyLabel);
  }
  getViewType(){return this.type;}
- // Named for the work it shows, so tabs of several works can be told apart.
- getDisplayText(){return tabTitle(this.target.label,this.titleFile&&this.plugin.workLabel(this.titleFile))||this.target.name;}
+ // Named for the work it shows. On desktop it stands in for the work's note tab, so it carries the same name;
+ // on a phone, where it is a tab of its own, the name says which output it is.
+ getDisplayText(){const label=this.titleFile&&this.plugin.workLabel(this.titleFile);return (Platform.isMobile?tabTitle(this.target.label,label):labelText(label))||this.target.name;}
  getIcon(){return this.target.icon;}
  async onOpen(){
   const el=this.contentEl;el.empty();el.style.padding='0';el.addClass('rssd-preview');
@@ -2911,13 +2930,19 @@ class LayoutPreview extends ItemView{
   * hides the tab title bar) they stay a row of the tab.
   */
  dock(){
-  if(!this.controls||this.docked||Platform.isMobile||this.app.vault.getConfig?.('showViewHeader')===false)return;
+  if(!this.controls||Platform.isMobile||this.app.vault.getConfig?.('showViewHeader')===false)return;
   const header=this.containerEl.querySelector?.('.view-header');if(!header)return;
-  const actions=header.querySelector('.view-actions');
-  if(actions)header.insertBefore(this.controls,actions);else header.appendChild(this.controls);
-  this.docked=true;this.controls.removeClass('is-in-pane');this.controls.addClass('is-in-header');
+  if(!this.headerWatch&&typeof ResizeObserver==='function'){this.headerWatch=new ResizeObserver(()=>this.dock());this.headerWatch.observe(header);}
+  // A header too narrow for the controls (a slim pane beside the sidebars) gives them back to the tab as a row.
+  const width=header.clientWidth||0,fits=!width||width>=(this.target.id==='cards'?HEADER_ROOM.cards:HEADER_ROOM.article);
+  if(fits===this.docked)return;
+  if(fits){const actions=header.querySelector('.view-actions');if(actions)header.insertBefore(this.controls,actions);else header.appendChild(this.controls);}
+  else this.contentEl.prepend(this.controls);
+  this.docked=fits;this.controls.toggleClass('is-in-header',fits);
+  if(this.styleTabs)this.drawTabs();
  }
  async onClose(){window.clearTimeout(this.timer);window.clearTimeout(this.loadingTimer);this.seq++;this.abort?.abort();this.release();
+  this.headerWatch?.disconnect();this.headerWatch=null;
   if(this.docked){this.controls.remove();this.docked=false;}}
  /**
   * Show or hide the loading cover. It appears only when building takes longer than a moment, so a quick
