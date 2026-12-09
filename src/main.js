@@ -50,11 +50,14 @@ const RELEASE_KEY=typeof RSSD_RELEASE_KEY==='string'&&RSSD_RELEASE_KEY?RSSD_RELE
 const BUILD_VERSION=typeof RSSD_BUILD_VERSION==='string'?RSSD_BUILD_VERSION:'';
 const DEFAULTS={...POOL_DEFAULTS,tokenSecret:'',pluginUpdates:true,skippedPluginRelease:null,origin:'',readerSpace:'',readerLocale:'zh-CN',readerDrafts:false,deviceName:'',workspaceId:'',layout:'',center:false,publicationState:{},externalPostState:{},externalPostQueue:[],cloudCards:{},keyRevoked:false,spaceFolders:{},syncSpaces:{},pathRecordsBySpace:{},baselines:{},baselinesByLocale:{},pathRecords:{},allowAutomation:false,autoSync:true,previewOpened:false,layoutVersion:0,propertiesBefore:null};
 const LOCALES=['zh-CN','en'];
-// The RSSD tabs, in order: each is one view of the open work, so Obsidian's own tab bar is where you choose
+// The RSSD tabs, in order: each is one output of the open work, so Obsidian's own tab bar is where you choose
 // between them.
-const SIDEBAR_VIEWS=Object.freeze([['rssd-article','article'],['rssd-cards','cards'],['rssd-outline','outline'],['rssd-details','details']]);
-// All four open as tabs in the note's own tab bar, where each has the full width, and the right sidebar is left
-// to Obsidian. Wherever a tab is moved afterwards, it is reopened there.
+const SIDEBAR_VIEWS=Object.freeze([['rssd-article','article'],['rssd-cards','cards']]);
+// Outline and details were center tabs once. They are pages of the work panel in the right sidebar now; a tab
+// an earlier version left open is closed when the layout is arranged.
+const LEGACY_PANEL_VIEWS=Object.freeze(['rssd-outline','rssd-details']);
+// Both open as tabs in the note's own tab bar, where each has the full width. Wherever a tab is moved
+// afterwards, it is reopened there.
 const EDITOR_VIEWS=Object.freeze(SIDEBAR_VIEWS.map(([type])=>type));
 // Work notes show their title and date; the stable ID file name stays underneath. The inline title and the
 // header title are hidden for them because editing either one renames the file and would stop its sync.
@@ -265,6 +268,10 @@ const TITLE_STYLE=`
 .rssd-works button.rssd-works-pull.is-failed{color:var(--color-red);animation:rssd-shake .4s ease-in-out}
 .rssd-works-pulled.is-fresh{animation:rssd-fade .6s ease-out}
 /* Update and Save in the sidebar's tab bar: icons with a count badge, a thin bar under them while busy. */
+/* Obsidian flashes a tab header yellow for 750ms when revealLeaf switches tabs. The active tab's two
+   bottom corners are drawn separately in the tab colour, so the flash left square notches there. */
+.workspace-split.mod-root .workspace-tab-header.is-flashing{background-color:var(--tab-background-active)!important;color:var(--tab-text-color-focused-active);mix-blend-mode:normal;border-radius:var(--tab-radius-active);transition:none}
+.workspace-split.mod-root .workspace-tab-header.is-flashing:not(.is-active){background-color:transparent!important}
 /* The left sidebar's tab icons are hidden: the ribbon switches between Files, Search and Works. */
 body.rssd-one-row .mod-left-split .workspace-tab-header-container-inner{display:none}
 body.rssd-one-row .mod-left-split .workspace-tab-header-container .workspace-tab-header-spacer{flex:1 1 auto}
@@ -529,8 +536,8 @@ export default class RssdPlugin extends Plugin{
    }
    await this.openReviewSidebar();
   });
-  this.addCommand({id:'review-sidebar',name:'打开文章审阅栏',callback:()=>this.openReviewSidebar()});
-  this.addRibbonIcon('list-checks','文章审阅栏',()=>this.openReviewSidebar());
+  this.addCommand({id:'review-sidebar',name:'打开当前作品面板',callback:()=>this.openReviewSidebar()});
+  this.addRibbonIcon('panel-right','当前作品',()=>this.openReviewSidebar());
   // One place to switch the left sidebar: the ribbon has Files, Search and Works (the sidebar's own tab icons are
   // hidden on desktop), then the reader; the sidebar's top row keeps only Update and Save.
   this.addRibbonIcon('folder-closed','Files',()=>this.revealCore('file-explorer','file-explorer:open'));
@@ -563,7 +570,7 @@ export default class RssdPlugin extends Plugin{
    const file=this.app.workspace.getActiveFile();if(!file||!this.isWork(file))return false;if(!checking)this.tagWork(file);return true;}});
   for(const [type,id] of SIDEBAR_VIEWS)this.registerView(type,leaf=>new LayoutPreview(leaf,this,type,id));
   // Panels saved by earlier versions open as the article view until the sidebar is arranged.
-  for(const type of ['rssd-preview','rssd-wechat'])this.registerView(type,leaf=>new LayoutPreview(leaf,this,type,'article'));
+  for(const type of ['rssd-preview','rssd-wechat',...LEGACY_PANEL_VIEWS])this.registerView(type,leaf=>new LayoutPreview(leaf,this,type,'article'));
   this.addCommand({id:'preview-layout',name:'Preview this work\'s layout',checkCallback:checking=>{
    const file=this.app.workspace.getActiveFile();if(!file||!this.isWork(file))return false;if(!checking)void this.openPreview();return true;}});
   this.addCommand({id:'export-cards',name:'Export this work\'s cards to a folder',checkCallback:checking=>{
@@ -1774,20 +1781,24 @@ export default class RssdPlugin extends Plugin{
   */
  async tidySidebar(){
   const version=this.settings.layoutVersion||0;
-  if(version>=9||!this.syncSpaces().length||Platform.isMobile)return false;
+  if(version>=10||!this.syncSpaces().length||Platform.isMobile)return false;
   const workspace=this.app.workspace,notes=workspace.getLeavesOfType('markdown');
-  for(const type of ['rssd-preview','rssd-wechat'])for(const leaf of workspace.getLeavesOfType(type))leaf.detach();
+  // Whoever had Outline or Details open gets the work panel shown in their place.
+  const hadPanel=LEGACY_PANEL_VIEWS.some(type=>workspace.getLeavesOfType(type).length>0);
+  for(const type of ['rssd-preview','rssd-wechat',...LEGACY_PANEL_VIEWS])for(const leaf of workspace.getLeavesOfType(type))leaf.detach();
   for(const type of EDITOR_VIEWS)for(const leaf of workspace.getLeavesOfType(type)){
    const root=leaf.getRoot?.();
-   // A tab that already shares a tab bar with a note is in place. The right sidebar is not where these four live.
+   // A tab that already shares a tab bar with a note is in place. The right sidebar is not where the outputs live.
    if(root===workspace.rightSplit||root===workspace.rootSplit&&leaf.parent&&!notes.some(note=>note.parent===leaf.parent))leaf.detach();
   }
   // The Works list sits in the left sidebar, in front of the file tree.
   await this.openWorks();
+  // The work panel (details, sources, outline, review, annotation) sits in the right sidebar.
+  await this.openReviewSidebar(hadPanel?'详情':undefined,{reveal:hadPanel});
   const vault=this.app.vault,before=vault.getConfig?.('propertiesInDocument');
   // Only on the first arrangement, so a vault that brought the properties back keeps them.
   if(version<2&&typeof vault.setConfig==='function'&&before!=='hidden'){this.settings.propertiesBefore=before||'visible';vault.setConfig('propertiesInDocument','hidden');}
-  this.settings.layoutVersion=9;await this.saveSettings();
+  this.settings.layoutVersion=10;await this.saveSettings();
   return true;
  }
  /** Show one of the four center tabs where it is, or open it beside the others. */
@@ -1862,18 +1873,22 @@ export default class RssdPlugin extends Plugin{
   if(anchor&&(!workspace.rootSplit||anchor.getRoot?.()===workspace.rootSplit))workspace.setActiveLeaf?.(anchor,{focus:false});
   return workspace.getLeaf('tab');
  }
- openDetails(){return this.openView('rssd-details');}
- async openReviewSidebar(){
+ openDetails(){return this.openReviewSidebar('详情');}
+ /** The work panel in the right sidebar, on one of its pages when one is named. */
+ async openReviewSidebar(page,{reveal=true}={}){
   const ws=this.app.workspace;
   let leaf=ws.getLeavesOfType(REVIEW_VIEW)[0];
   if(!leaf){
    leaf=ws.getRightLeaf(false);
    if(!leaf)return;
-   await leaf.setViewState({type:REVIEW_VIEW,active:true});
+   await leaf.setViewState({type:REVIEW_VIEW,active:reveal});
   }
-  await ws.revealLeaf(leaf);
+  if(reveal)await ws.revealLeaf(leaf);
+  if(page){await leaf.loadIfDeferred?.();leaf.view?.showPage?.(page);}
  }
- openOutline(){return this.openView('rssd-outline');}
+ openOutline(){return this.openReviewSidebar('大纲');}
+ /** The details form or the outline of a work, drawn into `el`; the work panel hosts both. */
+ workPanel(kind,el){return kind==='details'?new WorkDetails(this,el):new WorkOutline(this,el);}
  /** The work open in the editor, even while a sidebar tab has the focus. */
  /**
   * The editable note, in the same tab bar as the four views. A work note already there is reused, and so is
@@ -2662,9 +2677,6 @@ const PREVIEW_TARGETS=[
   styles:CARD_STYLE_ORDER.map(id=>id==='site'?{id,label:'算法排版',icon:CARD_STYLE_ICONS.site}:
    {id,label:CARD_VARIANTS[id],icon:CARD_STYLE_ICONS[id],when:(plugin,file)=>plugin.hasCardVariant(file,id)}),
   build:(plugin,file,content,style,options)=>plugin.cardsResult(file,content,{style,...options}),copy:(plugin,file,style,result,view,event)=>view.exportMenu(event)},
- // Outline and details are not outputs: they show how the work is built and what it is, beside the outputs.
- {id:'outline',label:'Outline',name:'Outline',icon:'list',styles:[],panel:'outline'},
- {id:'details',label:'Details',name:'Work details',icon:'info',styles:[],panel:'details'},
 ];
 // The result is shown the way it lands in an editor: no frame, no fixed width, filling whatever room there is.
 // It sits in a shadow root so the Obsidian theme cannot restyle it: what shows is what is copied.
@@ -2705,12 +2717,11 @@ class LayoutPreview extends ItemView{
    tab.setAttribute('aria-pressed',String(style.id===this.style));tab.setAttribute('aria-label',style.name||label);
    tab.addEventListener('click',()=>{if(style.id===this.style)return;this.style=style.id;this.drawTabs();void this.show(this.file,{force:true});});
   }
-  // Outline and details have no styles, status or action; the controls row belongs to the outputs.
   // Cards keep this row in the tab. A wide style name needs the room the status bar does not have.
-  const inPane=this.target.id==='cards',output=!this.target.panel;
+  const inPane=this.target.id==='cards';
   this.controls.toggleClass('is-in-pane',inPane);
-  this.controls.toggle(output&&(inPane||!this.plugin.previewSlot||this.docked));
-  if(output){setIcon(this.actionButton,this.target.actionIcon);this.actionButton.setAttribute('aria-label',this.target.copyLabel);}
+  this.controls.toggle(inPane||!this.plugin.previewSlot||this.docked);
+  setIcon(this.actionButton,this.target.actionIcon);this.actionButton.setAttribute('aria-label',this.target.copyLabel);
  }
  getViewType(){return this.type;}
  // Named for the work it shows, so tabs of several works can be told apart.
@@ -2723,7 +2734,6 @@ class LayoutPreview extends ItemView{
   this.styleTabs=this.controls.createDiv({cls:'rssd-preview-styles'});
   const actions=this.controls.createDiv({cls:'rssd-preview-actions'});
   this.iconButton(actions,'refresh-cw','Refresh').addEventListener('click',()=>this.show(this.file,{force:true}));
-  // Outline and details have no action; their controls row stays hidden, but the button still needs an icon.
   this.actionButton=this.iconButton(actions,this.target.actionIcon||'copy',this.target.copyLabel||'','mod-cta');
   this.actionButton.addEventListener('click',event=>{if(this.file)void this.target.copy(this.plugin,this.file,this.style,this.result,this,event);});
   this.actionsEl=actions;
@@ -2742,8 +2752,6 @@ class LayoutPreview extends ItemView{
   this.root=this.stage.createDiv({cls:'rssd-preview-host'}).attachShadow({mode:'open'});
   const overlay=this.stage.createDiv({cls:'rssd-preview-loading'}),box=overlay.createDiv({cls:'rssd-preview-loading-box'});
   overlay.setAttribute('role','status');box.createDiv({cls:'rssd-preview-spinner'});this.loadingText=box.createDiv({cls:'rssd-preview-loading-text'});
-  this.detailsEl=el.createDiv({cls:'rssd-details'});this.details=new WorkDetails(this.plugin,this.detailsEl);
-  this.outlineEl=el.createDiv({cls:'rssd-outline'});this.outline=new WorkOutline(this.plugin,this.outlineEl);
   // Links in the preview are for looking at, not for leaving the vault.
   this.root.addEventListener('click',event=>{if(event.target?.closest?.('a'))event.preventDefault();});
   this.registerEvent(this.app.workspace.on('file-open',file=>{if(file&&this.plugin.isWork(file))void this.show(file);}));
@@ -2765,8 +2773,6 @@ class LayoutPreview extends ItemView{
    }));
   }
   this.registerEvent(this.app.workspace.on('active-leaf-change',leaf=>{if(leaf===this.leaf){this.catchUp();return;}const file=leaf?.view?.file;if(file&&this.plugin.isWork(file)&&file!==this.file)void this.show(file);}));
-  // Details redraw after the note changes, but never under a field that is being edited.
-  this.registerEvent(this.app.metadataCache.on('changed',file=>{if(file!==this.file)return;if(this.target.panel==='details'&&!this.detailsEl.contains(document.activeElement))void this.details.show(file);if(this.target.panel==='outline')this.outline.show(file);}));
   // Choosing this tab in the sidebar shows it without making it the active pane; its size changing from
   // nothing is the dependable sign that it is on screen.
   const watch=new ResizeObserver(()=>this.catchUp());watch.observe(this.contentEl);this.register(()=>watch.disconnect());
@@ -2780,7 +2786,7 @@ class LayoutPreview extends ItemView{
  catchUp(){if(this.waiting&&this.containerEl.isShown?.()!==false){const file=this.pendingFile,force=this.pendingForce;this.waiting=false;this.pendingFile=null;this.pendingForce=false;void this.show(file,{force});}}
  /** Put this tab's controls in the status bar while it is the tab in front, and take them back when it is not. */
  dock(){
-  const slot=this.plugin.previewSlot;if(!slot||!this.controls||this.target.panel)return;
+  const slot=this.plugin.previewSlot;if(!slot||!this.controls)return;
   // The card viewer has its own row of ways to look, so its style controls stay in the tab.
   if(this.target.id==='cards'){
    if(this.docked&&slot.contains(this.controls))this.contentEl.prepend(this.controls);
@@ -2793,7 +2799,7 @@ class LayoutPreview extends ItemView{
   else if(!front&&this.docked){if(slot.contains(this.controls))this.controls.remove();this.docked=false;}
   slot.toggle(slot.childElementCount>0);
  }
- async onClose(){window.clearTimeout(this.timer);window.clearTimeout(this.loadingTimer);this.details.seq++;this.seq++;this.abort?.abort();this.release();
+ async onClose(){window.clearTimeout(this.timer);window.clearTimeout(this.loadingTimer);this.seq++;this.abort?.abort();this.release();
   if(this.docked){this.controls.remove();this.docked=false;const slot=this.plugin.previewSlot;slot?.toggle(slot.childElementCount>0);}}
  /**
   * Show or hide the loading cover. It appears only when building takes longer than a moment, so a quick
@@ -3062,22 +3068,14 @@ class LayoutPreview extends ItemView{
  }
  async show(file,{force=false}={}){
   if(file&&file!==this.titleFile){this.titleFile=file;this.leaf.updateHeader?.();}
-  // An output tab behind another is not built until it is shown; cards in particular take a while. Outline
-  // and details are cheap and always drawn.
-  if(!this.target.panel&&this.containerEl.isShown&&!this.containerEl.isShown()){this.waiting=true;this.pendingFile=file||null;this.pendingForce=!!this.pendingForce||force;return;}
+  // An output tab behind another is not built until it is shown; cards in particular take a while.
+  if(this.containerEl.isShown&&!this.containerEl.isShown()){this.waiting=true;this.pendingFile=file||null;this.pendingForce=!!this.pendingForce||force;return;}
   this.waiting=false;this.pendingFile=null;
   // A newly opened work starts with its section's usual theme; a choice holds while the same work stays open.
-  if(!this.target.panel&&file&&file!==this.file){if(this.cardLook)this.cardLook.index=0;this.file=file;this.content=null;this.result=null;this.defaultStyle=this.plugin.defaultStyle(this.target.id,file);this.style=this.defaultStyle;this.drawTabs(file);
+  if(file&&file!==this.file){if(this.cardLook)this.cardLook.index=0;this.file=file;this.content=null;this.result=null;this.defaultStyle=this.plugin.defaultStyle(this.target.id,file);this.style=this.defaultStyle;this.drawTabs(file);
    // The theme tabs take the colour of the work's section.
    const accent=this.plugin.sectionAccent(file);if(accent)this.controls.style.setProperty('--rssd-accent',accent);else this.controls.style.removeProperty('--rssd-accent');}
-  const seq=++this.seq,panel=this.target.panel;
-  this.stage.toggle(!panel);this.detailsEl.toggle(panel==='details');this.outlineEl.toggle(panel==='outline');
-  if(panel){
-   this.abort?.abort();this.loading(false);this.clearCardFrame();this.file=file;this.content=null;this.result=null;this.release();this.root.replaceChildren();
-   try{if(panel==='details')await this.details.show(file);else this.outline.show(file);}
-   catch(error){console.error('RSSD '+panel,error);const box=panel==='details'?this.detailsEl:this.outlineEl;box.empty();box.createDiv({cls:'rssd-details-empty',text:'Could not show this: '+(error?.message||error)});}
-   return;
-  }
+  const seq=++this.seq;
   if(!file){this.abort?.abort();this.file=null;this.content=null;this.result=null;this.message('Open a work to preview it.');return;}
   try{
    const content=await this.app.vault.read(file);

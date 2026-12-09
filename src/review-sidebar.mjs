@@ -3,7 +3,10 @@ import {internalNotes,rowNotes,anchorMatches} from './private-notes.mjs';
 import {ANNOTATION_TAB,annotationStyle,drawAnnotation} from './annotation-tab.mjs';
 
 export const REVIEW_VIEW='rssd-review-sidebar';
-const tabs=['审阅','来源','写作记录',ANNOTATION_TAB];
+// The pages of the work panel. 详情 and 大纲 are drawn by the plugin's own details form and outline, each in a
+// box that stays while other pages are shown, so a field being edited is never redrawn under the cursor.
+const tabs=['详情','来源','大纲','审阅',ANNOTATION_TAB];
+const PANELS={'详情':'details','大纲':'outline'};
 const via={web:'网页',record:'资料记录',rss:'RSS'};
 function safeUrl(value){
  try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null;}catch{return null;}
@@ -54,9 +57,10 @@ async function readEdition(plugin,front,file){
 }
 const style=`
 .rssd-review-pane{padding:12px 14px;overflow:auto;color:var(--text-normal);font-size:var(--font-ui-small)}
-.rssd-review-tabs{display:flex;gap:3px;border-bottom:1px solid var(--background-modifier-border);margin-bottom:16px}
-.rssd-review-tabs button{flex:1;padding:6px 2px;border:0;box-shadow:none;background:none;border-radius:0;color:var(--text-muted)}
+.rssd-review-tabs{display:flex;flex-wrap:wrap;gap:3px;border-bottom:1px solid var(--background-modifier-border);margin-bottom:16px}
+.rssd-review-tabs button{flex:1;white-space:nowrap;padding:6px 4px;border:0;box-shadow:none;background:none;border-radius:0;color:var(--text-muted)}
 .rssd-review-tabs button[aria-pressed=true]{color:var(--text-accent);box-shadow:inset 0 -2px var(--interactive-accent)}
+.rssd-review-pane .rssd-details,.rssd-review-pane .rssd-outline{padding:0}
 .rssd-review-pane h3{font-size:1.06em;margin:0 0 5px;line-height:1.5}
 .rssd-review-pane h4{font-size:.94em;margin:19px 0 6px}
 .rssd-review-muted,.rssd-review-meta{color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:1.5}
@@ -69,18 +73,23 @@ const style=`
 export class ReviewSidebar extends ItemView{
  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.tab=tabs[0];this.seq=0;this.cache=new Map();this.drafts=new Map();}
  getViewType(){return REVIEW_VIEW;}
- getDisplayText(){return '文章审阅栏';}
- getIcon(){return 'list-checks';}
+ getDisplayText(){return '当前作品';}
+ getIcon(){return 'panel-right';}
  async onOpen(){
   this.contentEl.addClass('rssd-review-pane');this.contentEl.createEl('style',{text:style+annotationStyle});
   const bar=this.contentEl.createDiv({cls:'rssd-review-tabs'});
   this.buttons=tabs.map(name=>{const b=bar.createEl('button',{text:name});b.onclick=()=>{this.tab=name;this.draw();};return b;});
   this.body=this.contentEl.createDiv();
+  this.panels={};this.drawn={};
+  for(const kind of Object.values(PANELS)){
+   const el=this.contentEl.createDiv({cls:'rssd-'+kind});el.hide();
+   this.panels[kind]={el,view:this.plugin.workPanel(kind,el)};
+  }
   for(const event of ['active-leaf-change','file-open','layout-change'])this.registerEvent(this.app.workspace.on(event,()=>this.schedule()));
   this.registerEvent(this.app.metadataCache.on('changed',file=>{if(file===this.file)this.schedule();}));
   this.schedule();
  }
- async onClose(){clearTimeout(this.timer);this.seq++;this.body=null;this.cache.clear();this.drafts.clear();}
+ async onClose(){clearTimeout(this.timer);this.seq++;if(this.panels?.details)this.panels.details.view.seq++;this.body=null;this.cache.clear();this.drafts.clear();}
  schedule(){clearTimeout(this.timer);this.timer=setTimeout(()=>this.refresh().catch(()=>{if(this.body)new Notice('审阅信息读取失败');}),60);}
  async refresh(){
   if(!this.body)return;
@@ -108,9 +117,27 @@ export class ReviewSidebar extends ItemView{
   if(seq!==this.seq)return;
   this.error=[edition,record].some(r=>r.status==='rejected');this.busy=false;this.data=edition.value;this.record=record.value;this.draw();
  }
+ /** Show one page by name; a name this panel does not have is ignored. */
+ showPage(name){if(!tabs.includes(name))return;this.tab=name;this.draw();}
+ /**
+  * Draw the details form or the outline for the work in front. Drawn again only when the work or its note
+  * changed, and never while one of its own fields has the focus.
+  */
+ drawPanel(kind){
+  const {el,view}=this.panels[kind];
+  if(this.drawn[kind]===this.key||el.contains(document.activeElement))return;
+  this.drawn[kind]=this.key;
+  Promise.resolve().then(()=>view.show(this.file||null)).catch(error=>{
+   console.error('RSSD '+kind,error);el.empty();el.createDiv({cls:'rssd-details-empty',text:'无法显示：'+(error?.message||error)});
+  });
+ }
  draw(){
   if(!this.body)return;
   this.buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(this.tab===tabs[i])));
+  const panel=PANELS[this.tab]||null;
+  for(const [kind,{el}] of Object.entries(this.panels))el.toggle(kind===panel);
+  this.body.toggle(!panel);
+  if(panel){this.drawPanel(panel);return;}
   const el=this.body;el.empty();
   if(!this.front?.['rssd-id']){el.createDiv({text:'打开一篇 RSSD 文章即可查看。'});return;}
   const front=this.front,n=this.data?.metadata?.notebook;
@@ -130,6 +157,7 @@ export class ReviewSidebar extends ItemView{
    if(!entries.length&&!this.busy&&!this.error)this.hint('此版本没有记录待核事项。');
   }else if(this.tab==='来源'){
    const items=reviewSources(n,this.data,this.local);
+   el.createEl('h4',{text:'来源'});
    for(const s of items){
     const box=el.createDiv({cls:'rssd-review-item'}),link=box.createEl('a',{text:s.title,href:s.url});link.target='_blank';link.rel='noopener noreferrer';
     box.createDiv({cls:'rssd-review-meta',text:[new URL(s.url).hostname,s.via,s.provider].filter(Boolean).join(' · ')});
@@ -144,7 +172,7 @@ export class ReviewSidebar extends ItemView{
     for(const b of s.anchors)this.jumpButton(box,b);
    }
    if(!items.length&&!this.busy)this.hint('没有可显示的来源链接。');
-  }else{
+   el.createEl('h4',{text:'写作记录'});
    const runs=n?.modelSignatures?.length?n.modelSignatures:record?.privateEditorial?.modelSignatures||[];
    if(record?.revision&&!n&&record.revision!==front['rssd-version'])this.hint('历史记录来自 v'+record.revision);
    for(const r of [...runs].reverse()){
