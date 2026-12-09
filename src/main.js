@@ -8,7 +8,15 @@ import {deviceLogin} from './device-login.mjs';
 import {SyncEngine} from './sync-engine.mjs';
 import {installTopicPool,poolSettingRows,isPoolVault,isCenterVault,POOL_DEFAULTS} from './pool-plugin.mjs';
 import {latestPublications,publicationOf} from './publications.mjs';
-import {POST_PLATFORMS,OUTPUT_DESTINATION,NOT_TAGGED,postTarget,manifestHash,queuePost,sendQueued,spacePostState,tagsById,editionTags,tagChips,tagReminder,tagChanges,batchChosen,tagSwaps,tagName,tagIcon,postTag,postTagGroups,postHistory} from './external-posts.mjs';
+import {POST_PLATFORMS,POST_TAG_COLORS,tagColor,brandPath,tagMenuIcon,iconChoices,OUTPUT_DESTINATION,NOT_TAGGED,postTarget,manifestHash,queuePost,sendQueued,spacePostState,tagsById,editionTags,tagChips,tagReminder,tagChanges,batchChosen,tagSwaps,tagName,tagIcon,postTag,postTagGroups,postHistory} from './external-posts.mjs';
+/** Draw a tag's icon into `el`: a brand mark from its path, anything else as a Lucide icon. */
+function drawTagIcon(el,id){
+ const path=brandPath(id);if(!path){setIcon(el,id||'tag');return el;}
+ el.empty();const svg=el.createSvg('svg',{cls:['svg-icon','rssd-brand-icon'],attr:{viewBox:'0 0 24 24',fill:'currentColor',stroke:'none','aria-hidden':'true'}});svg.createSvg('path',{attr:{d:path}});
+ return el;
+}
+/** Give an element a tag's colour (the --rssd-tag variable its styles read), or take it away. */
+function paintTag(el,hex){el.toggleClass('is-colored',!!hex);if(hex)el.style.setProperty('--rssd-tag',hex);else el.style.removeProperty('--rssd-tag');return el;}
 import {readCardIndex,cloudCardOf,cloudCardPagePath,layoutMediaIds} from './cloud-cards.mjs';
 import {rasterLayout,pictureToPng} from './cloud-card-raster.mjs';
 import {StagedSyncEngine} from './staged-sync-engine.mjs';
@@ -254,6 +262,27 @@ button.rssd-works-tagged:hover,button.rssd-works-tag-toggle:hover,button.rssd-wo
 button.rssd-works-tagged.is-filtering,button.rssd-works-tag-toggle.is-on{border-color:var(--interactive-accent);background:color-mix(in srgb,var(--interactive-accent) 14%,transparent);color:var(--text-accent)}
 button.rssd-works-tagged.is-warning{border-color:var(--color-orange);color:var(--color-orange)}
 button.rssd-works-tagged.is-pending{border-style:dashed}
+/* A tag's own colour: its icon, and a tint of its border. Brand marks are filled drawings, sized like the Lucide icons. */
+.is-colored>.rssd-works-fact-icon:first-child,.rssd-tag-icon.is-colored,button.rssd-works-tag-look.is-colored,button.rssd-tag-icon-choice.is-colored{color:var(--rssd-tag)}
+button.rssd-works-tagged.is-colored,button.rssd-works-tag-toggle.is-colored{border-color:color-mix(in srgb,var(--rssd-tag) 45%,var(--background-modifier-border))}
+button.rssd-works-tagged.is-colored.is-filtering,button.rssd-works-tag-toggle.is-colored.is-on{border-color:var(--rssd-tag);background:color-mix(in srgb,var(--rssd-tag) 14%,transparent);color:var(--text-normal)}
+svg.rssd-brand-icon{width:12px;height:12px;stroke:none}
+button.rssd-works-tag-toggle.is-styling{outline:2px solid var(--interactive-accent);outline-offset:1px}
+.rssd-works-tag-check svg{width:11px;height:11px}
+button.rssd-works-tag-look{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;padding:0;border:1px solid var(--background-modifier-border);border-radius:var(--radius-s);background:var(--background-primary);box-shadow:none;color:var(--text-muted);cursor:pointer}
+button.rssd-works-tag-look.is-active{border-color:var(--interactive-accent)}
+button.rssd-works-tag-look svg{width:14px;height:14px}
+.rssd-tag-palette{display:grid;gap:4px;padding:6px;border-radius:var(--radius-s);background:var(--background-primary)}
+.rssd-tag-palette-colors{display:flex;flex-wrap:wrap;gap:5px}
+button.rssd-tag-color{width:18px;height:18px;padding:0;border:2px solid var(--background-primary);border-radius:50%;background:var(--rssd-tag);box-shadow:0 0 0 1px var(--background-modifier-border);cursor:pointer}
+button.rssd-tag-color.is-none{background:linear-gradient(to top right,transparent 44%,var(--text-faint) 45%,var(--text-faint) 55%,transparent 56%)}
+button.rssd-tag-color.is-on{box-shadow:0 0 0 2px var(--interactive-accent)}
+.rssd-tag-palette-icons{display:grid;grid-template-columns:repeat(auto-fill,26px);gap:2px;max-height:112px;overflow-y:auto}
+button.rssd-tag-icon-choice{display:flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:0;border-radius:var(--radius-s);background:none;box-shadow:none;color:var(--text-muted);cursor:pointer}
+button.rssd-tag-icon-choice:hover{background:var(--background-modifier-hover);color:var(--text-normal)}
+button.rssd-tag-icon-choice.is-on{background:color-mix(in srgb,var(--interactive-accent) 16%,transparent);color:var(--text-accent)}
+button.rssd-tag-icon-choice svg{width:15px;height:15px}
+button.rssd-works-tag-link.is-active{font-weight:var(--font-semibold)}
 .rssd-works-tag-count{color:var(--text-faint);font-variant-numeric:tabular-nums}
 button.rssd-works-tag-add{border-style:dashed;background:none;color:var(--text-faint)}
 button.rssd-works-tag-add.is-active{border-style:solid;border-color:var(--interactive-accent);color:var(--text-accent)}
@@ -442,7 +471,7 @@ class TagPickerModal extends Modal{
      // A retired tag can be taken off but not put on again.
      box.disabled=!!tag.retiredAt&&!chosen.has(tag.id);
      box.addEventListener('change',()=>{if(box.checked)chosen.add(tag.id);else chosen.delete(tag.id);});
-     setIcon(row.createSpan({cls:'rssd-tag-icon'}),tagIcon(tag));
+     paintTag(drawTagIcon(row.createSpan({cls:'rssd-tag-icon'}),tagIcon(tag)),tagColor(tag));
      row.createSpan({text:tag.text});
      if(tag.platform&&POST_PLATFORMS[tag.platform]&&POST_PLATFORMS[tag.platform].label!==group.group)row.createSpan({cls:'rssd-tag-platform',text:POST_PLATFORMS[tag.platform].label});
      const entry=current[tag.id];if(entry)row.setAttribute('aria-label','已挂上，第 '+entry.revision+' 版'+(entry.actorName?'，'+entry.actorName:''));
@@ -505,7 +534,7 @@ class TagBatchModal extends Modal{
   for(const group of postTagGroups(Object.values(byId))){
    list.createEl('h4',{text:group.group||'未分组'});
    for(const tag of group.tags){
-    const row=list.createDiv({cls:'rssd-tag-batch-row'});setIcon(row.createSpan({cls:'rssd-tag-icon'}),tagIcon(tag));row.createSpan({text:tag.text});
+    const row=list.createDiv({cls:'rssd-tag-batch-row'});paintTag(drawTagIcon(row.createSpan({cls:'rssd-tag-icon'}),tagIcon(tag)),tagColor(tag));row.createSpan({text:tag.text});
     const seg=row.createDiv({cls:'rssd-filter-segments'}),buttons={};
     for(const [id,label] of [['add','挂上'],['remove','去掉']]){
      const b=buttons[id]=seg.createEl('button',{cls:'rssd-filter-segment',text:label});b.setAttribute('aria-pressed','false');
@@ -1229,12 +1258,25 @@ export default class RssdPlugin extends Plugin{
   return out;
  }
  /** Add a tag to the shared list (needs the Center). Returns the tag, which may be one already in use with these words. */
- async createPostTag(space,{text,group,platform}){
-  const tag=postTag(await this.client().createExternalPostTag({text,group:group||undefined,platform:platform||undefined,requestKey:crypto.randomUUID()}));
+ async createPostTag(space,{text,group,platform,icon,color}){
+  const tag=postTag(await this.client().createExternalPostTag({text,group:group||undefined,platform:platform||undefined,icon:icon||undefined,color:color||undefined,requestKey:crypto.randomUUID()}));
   if(!tag)throw Error('The Center returned no tag');
+  // An older Center makes the tag and drops what it does not know.
+  if((icon&&tag.icon!==icon)||(color&&tag.color!==color))new Notice('标记已新建，但这个 Center 还不保存图标和颜色；Center 更新后可以再设。',8000);
   const state=this.settings.externalPostState??={},entry=state[space]??={tags:[],current:{}};
   entry.tags=[...(entry.tags||[]).filter(item=>item.id!==tag.id),tag];
   await this.saveSettings().catch(()=>{});
+  return tag;
+ }
+ /** Change the icon or the colour of a tag in the shared list ({icon?, color?}, '' for none); needs the Center. */
+ async stylePostTag(space,id,style){
+  const client=this.client();
+  if(!await client.postTagStyleSupported(space).catch(()=>false))throw Error('这个 Center 还不能改标记的图标和颜色，需要先更新 Center');
+  const tag=postTag(await client.styleExternalPostTag(id,style));
+  if(!tag)throw Error('The Center returned no tag');
+  const state=this.settings.externalPostState??={},entry=state[space]??={tags:[],current:{}};
+  entry.tags=(entry.tags||[]).map(item=>item.id===tag.id?tag:item);
+  await this.saveSettings().catch(()=>{});this.redrawWorks();
   return tag;
  }
  /**
@@ -2649,13 +2691,13 @@ class WorksView extends ItemView{
    const editing=this.tagging===work.file.path,tags=chips.length?card.createDiv({cls:'rssd-works-tags'}):row;
    for(const item of chips){
     const on=this.filterState.postTags.includes(item.tagId),chip=tags.createEl('button',{cls:'rssd-works-tagged'+(item.tone?' is-'+item.tone:'')+(work.postTags[item.tagId]?.pending?' is-pending':'')+(on?' is-filtering':''),attr:{type:'button','aria-label':item.title+(on?'。点一下取消按它筛选':'。点一下只看挂着它的作品')}});
-    setIcon(chip.createSpan({cls:'rssd-works-fact-icon'}),item.icon);chip.createSpan({text:item.text});
+    drawTagIcon(chip.createSpan({cls:'rssd-works-fact-icon'}),item.icon);chip.createSpan({text:item.text});paintTag(chip,item.color);
     chip.addEventListener('click',event=>{event.stopPropagation();this.setFilter(toggled(this.filterState,'postTags',item.tagId));});
    }
    if(canTag){
     const add=tags.createEl('button',{cls:'rssd-works-tag-add'+(chips.length?'':' is-lone')+(editing?' is-active':''),attr:{type:'button','aria-label':chips.length?'改外发标记':'挂外发标记','aria-expanded':String(editing)}});
     setIcon(add.createSpan({cls:'rssd-works-fact-icon'}),chips.length?'plus':'tag');
-    add.addEventListener('click',event=>{event.stopPropagation();this.tagging=editing?null:work.file.path;this.render();});
+    add.addEventListener('click',event=>{event.stopPropagation();this.tagging=editing?null:work.file.path;this.tagStyling=null;this.render();});
     if(editing)this.tagEditor(card,work);
    }
   }
@@ -2718,7 +2760,7 @@ class WorksView extends ItemView{
    // Few enough to read at a glance; otherwise ticking below does the same in two steps.
    if(swaps.length&&swaps.length<=6){
     menu.addItem(item=>item.setTitle('换标记').setIsLabel(true));
-    for(const {from,to} of swaps)menu.addItem(item=>item.setTitle('“'+from.text+'”换成“'+to.text+'”').setIcon(tagIcon(to)).onClick(()=>void apply([...carried.filter(id=>id!==from.id),to.id])));
+    for(const {from,to} of swaps)menu.addItem(item=>item.setTitle('“'+from.text+'”换成“'+to.text+'”').setIcon(tagMenuIcon(to)).onClick(()=>void apply([...carried.filter(id=>id!==from.id),to.id])));
     menu.addSeparator();
    }
    for(const group of postTagGroups(Object.values(byId).filter(tag=>!tag.retiredAt||now[tag.id]),{all:true})){
@@ -2745,30 +2787,71 @@ class WorksView extends ItemView{
   const apply=async chosen=>{try{await plugin.setPostTags(file,chosen);}catch(error){new Notice('没有保存：'+(error?.message||error),8000);}this.render();};
   const groups=postTagGroups(Object.values(byId).filter(tag=>!tag.retiredAt||now[tag.id]),{all:true});
   if(!groups.length)box.createDiv({cls:'rssd-works-tag-note',text:'标记清单还是空的，在下面新建第一个。'});
+  // Styling: `this.tagStyling` is 'new' (the tag being made), 'pick' (waiting for a tag to be chosen) or a tag's ID.
+  const styling=this.tagStyling||'',draft=this.tagDraft??={text:'',group:'',icon:'',color:''};
+  const restyle=id=>{this.tagStyling=id;this.render();};
   for(const group of groups){
    const line=box.createDiv({cls:'rssd-works-tag-group'});
    line.createSpan({cls:'rssd-works-tag-group-name',text:group.retired?'已停用':group.group||'未分组'});
    for(const tag of group.tags){
-    const on=!!now[tag.id],button=line.createEl('button',{cls:'rssd-works-tag-toggle'+(on?' is-on':''),attr:{type:'button','aria-pressed':String(on),'aria-label':tagName(tag)+(on?'：已挂上，点一下去掉':'：点一下挂上')}});
-    setIcon(button.createSpan({cls:'rssd-works-fact-icon'}),on?'check':tagIcon(tag));button.createSpan({text:tag.text});
-    button.addEventListener('click',()=>void apply(on?carried.filter(id=>id!==tag.id):[...carried,tag.id]));
+    const on=!!now[tag.id],picked=styling===tag.id,button=line.createEl('button',{cls:'rssd-works-tag-toggle'+(on?' is-on':'')+(picked?' is-styling':''),attr:{type:'button','aria-pressed':String(on),'aria-label':tagName(tag)+(styling?'：点一下改它的图标和颜色':on?'：已挂上，点一下去掉':'：点一下挂上')}});
+    drawTagIcon(button.createSpan({cls:'rssd-works-fact-icon'}),tagIcon(tag));button.createSpan({text:tag.text});if(on)setIcon(button.createSpan({cls:'rssd-works-fact-icon rssd-works-tag-check'}),'check');
+    paintTag(button,tagColor(tag));
+    button.addEventListener('click',()=>{if(styling&&styling!=='new')restyle(tag.id);else void apply(on?carried.filter(id=>id!==tag.id):[...carried,tag.id]);});
    }
   }
+  if(styling==='pick')box.createDiv({cls:'rssd-works-tag-note',text:'点上面的一个标记，改它的图标和颜色。'});
   const form=box.createEl('form',{cls:'rssd-works-tag-new'});
+  const look=form.createEl('button',{cls:'rssd-works-tag-look'+(styling==='new'?' is-active':''),attr:{type:'button','aria-label':'新标记的图标和颜色','aria-expanded':String(styling==='new')}});
+  paintTag(drawTagIcon(look,draft.icon||'tag'),POST_TAG_COLORS[draft.color]?.hex||'');
+  look.addEventListener('click',()=>restyle(styling==='new'?null:'new'));
   const text=form.createEl('input',{type:'text',attr:{placeholder:'新建标记，回车挂上',maxlength:'20','aria-label':'新标记的文字，最多 20 个字'}});
   const group=form.createEl('input',{type:'text',cls:'rssd-works-tag-new-group',attr:{placeholder:'组（选填）',maxlength:'20','aria-label':'新标记放进哪个组，选填',list:'rssd-works-tag-groups'}});
+  // Kept while the editor is redrawn (choosing an icon redraws it).
+  text.value=draft.text;group.value=draft.group;
+  text.addEventListener('input',()=>{draft.text=text.value;});group.addEventListener('input',()=>{draft.group=group.value;});
   const known=form.createEl('datalist',{attr:{id:'rssd-works-tag-groups'}});for(const name of new Set(Object.values(byId).map(tag=>tag.group).filter(Boolean)))known.createEl('option',{value:name});
   const create=form.createEl('button',{text:'新建',attr:{type:'submit'}});
   form.addEventListener('submit',async event=>{
    event.preventDefault();const words=text.value.trim();if(!words)return;
    create.disabled=true;
-   try{const tag=await plugin.createPostTag(target.workspaceId,{text:words,group:group.value.trim(),platform:''});await apply([...carried,tag.id]);}
-   catch(error){new Notice('没有新建：'+(error?.message||error),8000);create.disabled=false;}
+   try{
+    const tag=await plugin.createPostTag(target.workspaceId,{text:words,group:group.value.trim(),platform:'',icon:draft.icon,color:draft.color});
+    this.tagDraft=null;if(styling==='new')this.tagStyling=null;
+    await apply([...carried,tag.id]);
+   }catch(error){new Notice('没有新建：'+(error?.message||error),8000);create.disabled=false;}
   });
+  // The palette, for the new tag or for the tag picked above. A choice for a tag in the list is saved at once.
+  const styled=styling==='new'?null:byId[styling];
+  if(styling==='new'||styled){
+   const own=styled?{icon:styled.icon,color:styled.color}:draft;
+   const choose=async change=>{
+    if(!styled){Object.assign(draft,change);this.render();return;}
+    try{await plugin.stylePostTag(target.workspaceId,styled.id,change);}catch(error){new Notice('没有保存：'+(error?.message||error),8000);}
+    this.render();
+   };
+   const palette=box.createDiv({cls:'rssd-tag-palette'});
+   palette.createDiv({cls:'rssd-works-tag-note',text:(styled?'“'+styled.text+'”':'新标记')+'的图标和颜色'});
+   const colors=palette.createDiv({cls:'rssd-tag-palette-colors',attr:{role:'radiogroup','aria-label':'颜色'}});
+   const dot=(id,label,hex)=>{const b=colors.createEl('button',{cls:'rssd-tag-color'+(hex?'':' is-none')+((own.color||'')===id?' is-on':''),attr:{type:'button',role:'radio','aria-checked':String((own.color||'')===id),'aria-label':label}});if(hex)b.style.setProperty('--rssd-tag',hex);b.addEventListener('click',()=>void choose({color:id}));};
+   dot('','不用颜色','');for(const [id,color] of Object.entries(POST_TAG_COLORS))dot(id,color.label,color.hex);
+   const hex=POST_TAG_COLORS[own.color]?.hex||'';
+   for(const run of iconChoices()){
+    palette.createDiv({cls:'rssd-works-tag-group-name',text:run.title});
+    const grid=palette.createDiv({cls:'rssd-tag-palette-icons',attr:{role:'radiogroup','aria-label':run.title}});
+    for(const icon of run.icons){
+     const b=grid.createEl('button',{cls:'rssd-tag-icon-choice'+(own.icon===icon.id?' is-on':''),attr:{type:'button',role:'radio','aria-checked':String(own.icon===icon.id),'aria-label':icon.label}});
+     paintTag(drawTagIcon(b,icon.id),own.icon===icon.id?hex:'');
+     // A second click on the chosen icon goes back to none (the platform's mark, or a plain tag).
+     b.addEventListener('click',()=>void choose({icon:own.icon===icon.id?'':icon.id}));
+    }
+   }
+  }
   const foot=box.createDiv({cls:'rssd-works-tag-foot'});
   foot.createSpan({text:'第 '+target.revision+' 版'});
-  const more=foot.createEl('button',{cls:'rssd-works-tag-link',text:'加链接、选平台…',attr:{type:'button'}});more.addEventListener('click',()=>plugin.tagWork(file));
-  const done=foot.createEl('button',{cls:'rssd-works-tag-link',text:'完成',attr:{type:'button'}});done.addEventListener('click',()=>{this.tagging=null;this.render();});
+  if(groups.length){const style=foot.createEl('button',{cls:'rssd-works-tag-link'+(styling&&styling!=='new'?' is-active':''),text:styling&&styling!=='new'?'改好了':'改图标、颜色',attr:{type:'button'}});style.addEventListener('click',()=>restyle(styling&&styling!=='new'?null:'pick'));}
+  const more=foot.createEl('button',{cls:'rssd-works-tag-link',text:'加链接…',attr:{type:'button','aria-label':'加帖子链接、选平台：打开完整的标记窗口'}});more.addEventListener('click',()=>plugin.tagWork(file));
+  const done=foot.createEl('button',{cls:'rssd-works-tag-link',text:'完成',attr:{type:'button'}});done.addEventListener('click',()=>{this.tagging=null;this.tagStyling=null;this.render();});
  }
  /**
   * One line under the search box: the tags the listed language's works carry, each with its count, and the works
@@ -2782,12 +2865,12 @@ class WorksView extends ItemView{
   const ids=postTagGroups(Object.values(tags),{all:true}).flatMap(group=>group.tags.map(tag=>tag.id)).filter(id=>count(id)||f.postTags.includes(id));
   strip.toggle(ids.length>0);if(!ids.length)return;
   setIcon(strip.createSpan({cls:'rssd-works-tag-strip-label',attr:{'aria-label':'外发标记'}}),'tags');
-  const chip=(id,text,icon,label)=>{
+  const chip=(id,text,icon,label,color='')=>{
    const on=f.postTags.includes(id),button=strip.createEl('button',{cls:'rssd-works-tagged'+(on?' is-filtering':''),attr:{type:'button','aria-pressed':String(on),'aria-label':label+(on?'。点一下取消筛选':'。点一下只看这些作品')}});
-   if(icon)setIcon(button.createSpan({cls:'rssd-works-fact-icon'}),icon);button.createSpan({text});button.createSpan({cls:'rssd-works-tag-count',text:String(count(id))});
+   if(icon)drawTagIcon(button.createSpan({cls:'rssd-works-fact-icon'}),icon);button.createSpan({text});button.createSpan({cls:'rssd-works-tag-count',text:String(count(id))});paintTag(button,color);
    button.addEventListener('click',()=>this.setFilter(toggled(this.filterState,'postTags',id)));
   };
-  for(const id of ids)chip(id,tags[id]?.text||'已删除的标记',tagIcon(tags[id]),tagName(tags[id]));
+  for(const id of ids)chip(id,tags[id]?.text||'已删除的标记',tagIcon(tags[id]),tagName(tags[id]),tagColor(tags[id]));
   chip(NOT_TAGGED,'未挂','','没有外发标记的作品');
  }
  listedWorks(){return (this.matched||[]).filter(work=>work.kind!=='topic');}
