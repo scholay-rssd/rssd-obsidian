@@ -225,6 +225,9 @@ const TITLE_STYLE=`
 .rssd-filter-option-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rssd-filter-option-count{color:var(--text-faint);font-variant-numeric:tabular-nums}.rssd-filter-option.is-empty{color:var(--text-faint)}
 .rssd-filter-dates{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;margin-top:6px}.rssd-filter-dates input{width:100%;font-size:var(--font-ui-smaller)}
+.rssd-filter-subtitle{margin:6px 0 2px;color:var(--text-faint);font-size:var(--font-ui-smaller)}.rssd-filter-title+.rssd-filter-subtitle{margin-top:0}
+.rssd-works-tagged{cursor:pointer}.rssd-works-tagged:hover,.rssd-works-tagged.is-filtering{color:var(--interactive-accent)}
+.rssd-tag-picker-work{margin:0 0 var(--size-4-2);font-weight:var(--font-semibold)}
 .rssd-filter-note{margin-top:4px;color:var(--text-faint);font-size:var(--font-ui-smaller)}
 .rssd-filter-saved,.rssd-filter-save{display:flex;align-items:center;gap:4px;margin-bottom:4px}
 .rssd-filter-panel button.rssd-filter-saved-name{flex:1 1 auto;min-width:0;height:auto;padding:2px 8px;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-ui-smaller)}
@@ -362,6 +365,9 @@ class TagPickerModal extends Modal{
   const {contentEl}=this,plugin=this.plugin,target=plugin.postTarget(this.file);
   contentEl.addClass('rssd-tag-picker');
   contentEl.createEl('h3',{text:'外发标签'});
+  // Opened from the Works list as well, where the work is not the one in the editor: say which it is.
+  const workTitle=String(this.app.metadataCache.getFileCache(this.file)?.frontmatter?.title||this.file.basename);
+  contentEl.createEl('p',{cls:'rssd-tag-picker-work',text:workTitle});
   contentEl.createEl('p',{text:'勾上现在属实的标签（第 '+target.revision+' 版），去掉不再属实的。标签的意思就是它的字面意思；平台只决定图标。'});
   const current=plugin.tagsOfFile(this.file),chosen=new Set(Object.keys(current));
   let url='';
@@ -1060,7 +1066,7 @@ export default class RssdPlugin extends Plugin{
  /** Open the tag picker of a work. */
  tagWork(file){
   if(Platform.isMobile){new Notice('RSSD is read-only on mobile');return;}
-  if(!this.postTarget(file)){new Notice('Save this work to the Center first: only a work the Center has can carry external-post tags.',8000);return;}
+  if(!this.postTarget(file)){new Notice('先把这篇保存到 Center：Center 里有的作品才能挂外发标签。',8000);return;}
   new TagPickerModal(this.app,this,file).open();
  }
  /**
@@ -2038,9 +2044,23 @@ class WorksFilterPanel{
   options(group('types','类型',f.types.length),'types',Object.entries(WORK_TYPE_LABELS).map(([value,name])=>({value,name,count:c.types.get(value)||0})));
   // Topic states narrow the topics only, so they are offered while topics are listed.
   if(topics&&f.stages.includes('topic')||f.topicStates.length)options(group('topicStates','选题状态',f.topicStates.length),'topicStates',Object.entries(TOPIC_STATE_LABELS).map(([value,name])=>({value,name,count:c.topicStates.get(value)||0})));
-  // External-post tags in the list's order, then "none"; a tag chosen before but no longer listed stays choosable.
-  const tags=view.plugin.allPostTags(),tagIds=[...postTagGroups(Object.values(tags),{all:true}).flatMap(g=>g.tags.map(tag=>tag.id)),...f.postTags.filter(id=>id!==NOT_TAGGED&&!tags[id])];
-  if(tagIds.length||f.postTags.length)options(group('postTags','外发标签',f.postTags.length),'postTags',[...tagIds.map(value=>({value,name:tagName(tags[value])||value,count:c.postTags.get(value)||0})),{value:NOT_TAGGED,name:'没有外发标签',count:c.postTags.get(NOT_TAGGED)||0}]);
+  // External-post tags under their groups, as the picker shows them, then "none". A tag is named by its own words;
+  // the platform is added when the group does not already say it. A tag chosen before but no longer listed stays.
+  const tags=view.plugin.allPostTags(),tagBox=group('postTags','外发标签',f.postTags.length);
+  if(tagBox){
+   const count=id=>c.postTags.get(id)||0;let any=false;
+   for(const g of postTagGroups(Object.values(tags),{all:true})){
+    const entries=g.tags.filter(tag=>count(tag.id)||f.postTags.includes(tag.id)).map(tag=>{const platform=POST_PLATFORMS[tag.platform]?.label;return {value:tag.id,name:tag.text+(platform&&platform!==g.group?' · '+platform:''),count:count(tag.id)};});
+    if(!entries.length)continue;any=true;
+    tagBox.createDiv({cls:'rssd-filter-subtitle',text:g.retired?'已停用':g.group||'未分组'});options(tagBox,'postTags',entries);
+   }
+   const gone=f.postTags.filter(id=>id!==NOT_TAGGED&&!tags[id]);
+   if(gone.length){any=true;options(tagBox,'postTags',gone.map(value=>({value,name:'已删除的标签',count:count(value)})));}
+   if(any)tagBox.createDiv({cls:'rssd-filter-subtitle',text:'其他'});
+   options(tagBox,'postTags',[{value:NOT_TAGGED,name:'没有外发标签',count:count(NOT_TAGGED)}],true);
+   // Where tags come from, for someone who has not put one on yet.
+   if(!any)note(tagBox,(Object.keys(tags).length?'现在列出的作品都还没挂标签。':'标签清单还是空的。')+'在作品上点右键，选“外发标签…”，可以挂上已有的标签，也可以新建。挂上以后，点卡片上的标签就能按它筛选。');
+  }
   options(group('cardVariants','卡片版本',f.cardVariants.length),'cardVariants',Object.entries(CARD_VARIANTS).map(([value,name])=>({value,name,count:c.cardVariants.get(value)||0})));
   // Agents, models and machines by name, so an option keeps its place as the counts change; "not recorded" last.
   const writerNote=view.writerNote();
@@ -2347,13 +2367,19 @@ class WorksView extends ItemView{
   const other=work.locale==='en'?'zh-CN':'en',doc=this.pairs?.document(work);
   if(doc&&this.pairs.has(other,doc,work))mark('languages',other==='en'?'EN':'中',other==='en'?'有英文版':'有中文版');
   for(const item of cardAttention({...work,checks:writer?.checks}))mark(item.icon,'',item.title,item.tone);
-  for(const item of tagChips(work.postTags,this.plugin.postTagsById(work.space),Number(work.version)||0))mark(item.icon,item.text,item.title,item.tone);
+  // A tag on the card is also the way to list the works that carry it: a click turns that filter on or off.
+  for(const item of tagChips(work.postTags,this.plugin.postTagsById(work.space),Number(work.version)||0)){
+   const on=this.filterState.postTags.includes(item.tagId),chip=mark(item.icon,item.text,item.title+(on?'。点一下取消按它筛选':'。点一下只看挂着它的作品'),item.tone);
+   chip.addClass('rssd-works-tagged');chip.toggleClass('is-filtering',on);
+   chip.addEventListener('click',event=>{event.stopPropagation();this.setFilter(toggled(this.filterState,'postTags',item.tagId));});
+  }
   // Who wrote it, on which machine: always shown, so a missing record is visible too.
   const label=writerLabel(writer),line=card.createDiv({cls:'rssd-works-writer'+(label?'':' is-missing')});
   setIcon(line.createSpan({cls:'rssd-works-fact-icon'}),'bot');line.createSpan({text:writer===undefined?'…':label||'未记录'});
   line.setAttribute('aria-label',writer===undefined?'正在读取写作记录':label?'智能体与模型：'+label:'Center 没有这篇的写作记录');
   if(writer?.machine){const machine=line.createSpan({cls:'rssd-works-machine'});setIcon(machine.createSpan({cls:'rssd-works-fact-icon'}),'laptop');machine.createSpan({text:writer.machine});machine.setAttribute('aria-label','第一次保存它的设备：'+writer.machine);}
   card.addEventListener('click',()=>void this.openWork(work.file));
+  card.addEventListener('contextmenu',event=>this.workMenu(event,work));
   return card;
  }
  /**
@@ -2385,10 +2411,20 @@ class WorksView extends ItemView{
   row.createSpan({cls:'rssd-works-title',text:work.title});
   row.setAttribute('aria-label',[work.title,work.date,WORK_STATES[state]].filter(Boolean).join(' · '));
   row.addEventListener('click',()=>void this.openWork(work.file));
+  row.addEventListener('contextmenu',event=>this.workMenu(event,work));
   return row;
  }
  // Not named open(): that is Obsidian's own method for starting a view, and replacing it stops the view from ever opening.
  async openWork(file){await this.plugin.openWorkFile(file);this.mark();}
+ /** The menu of a work in the list: its external-post tags, without opening the work first. Not on mobile, where
+  * the plug-in is read-only. */
+ workMenu(event,work){
+  if(Platform.isMobile)return;
+  event.preventDefault();
+  const menu=new Menu(),carried=Object.keys(work.postTags||{}).length;
+  menu.addItem(item=>item.setTitle(carried?'外发标签（已挂 '+carried+' 个）…':'外发标签…').setIcon('tags').onClick(()=>this.plugin.tagWork(work.file)));
+  menu.showAtMouseEvent(event);
+ }
  /** Highlight the work open in the editor. */
  mark(){
   const current=this.plugin.currentWork()?.path;
