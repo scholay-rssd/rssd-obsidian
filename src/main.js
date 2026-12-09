@@ -245,7 +245,33 @@ const TITLE_STYLE=`
 .rssd-tag-batch-row .rssd-filter-segments{flex:0 0 auto}.rssd-tag-batch button.rssd-filter-segment{flex:0 0 auto;height:auto;padding:2px 10px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);cursor:pointer}
 .rssd-tag-batch button.rssd-filter-segment.is-active{background:var(--interactive-accent);color:var(--text-on-accent)}
 .rssd-tag-batch-summary{margin:var(--size-4-3) 0;padding:var(--size-4-2);border-radius:var(--radius-s);background:var(--background-secondary);font-size:var(--font-ui-small)}.rssd-tag-batch-warning{color:var(--text-warning)}
-.rssd-works-tagged{cursor:pointer}.rssd-works-tagged:hover,.rssd-works-tagged.is-filtering{color:var(--interactive-accent)}
+/* External-post tags: pills on the card and in the strip under the search box; a click filters by the tag. */
+.rssd-works-tags,.rssd-works-tag-strip{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.rssd-works-tag-strip{padding:2px var(--size-4-2) 6px;color:var(--text-muted);font-size:var(--font-ui-smaller)}
+.rssd-works-tag-strip-label{display:flex;color:var(--text-faint)}.rssd-works-tag-strip-label svg{width:13px;height:13px}
+button.rssd-works-tagged,button.rssd-works-tag-add,button.rssd-works-tag-toggle{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 7px;margin:0;border:1px solid var(--background-modifier-border);border-radius:10px;background:var(--background-secondary);box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:18px;white-space:nowrap;cursor:pointer}
+button.rssd-works-tagged:hover,button.rssd-works-tag-toggle:hover,button.rssd-works-tag-add:hover{border-color:var(--interactive-accent);color:var(--text-normal)}
+button.rssd-works-tagged.is-filtering,button.rssd-works-tag-toggle.is-on{border-color:var(--interactive-accent);background:color-mix(in srgb,var(--interactive-accent) 14%,transparent);color:var(--text-accent)}
+button.rssd-works-tagged.is-warning{border-color:var(--color-orange);color:var(--color-orange)}
+button.rssd-works-tagged.is-pending{border-style:dashed}
+.rssd-works-tag-count{color:var(--text-faint);font-variant-numeric:tabular-nums}
+button.rssd-works-tag-add{border-style:dashed;background:none;color:var(--text-faint)}
+button.rssd-works-tag-add.is-active{border-style:solid;border-color:var(--interactive-accent);color:var(--text-accent)}
+/* A work with no tag: the way to add one is at the end of the facts row, on the card under the pointer or the open card. */
+button.rssd-works-tag-add.is-lone{margin-left:auto;height:16px;padding:0 5px;opacity:0}
+.rssd-works-card:hover button.rssd-works-tag-add.is-lone,.rssd-works-card.is-active button.rssd-works-tag-add.is-lone,button.rssd-works-tag-add.is-lone.is-active,button.rssd-works-tag-add.is-lone:focus-visible{opacity:1}
+.rssd-works-tag-editor{display:grid;gap:6px;margin-top:2px;padding:8px;border:1px solid var(--background-modifier-border);border-radius:var(--radius-s);background:var(--background-secondary);cursor:default}
+.rssd-works-tag-group{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.rssd-works-tag-group-name{flex:0 0 100%;color:var(--text-faint);font-size:var(--font-ui-smaller)}
+button.rssd-works-tag-toggle{background:var(--background-primary)}
+.rssd-works-tag-note,.rssd-works-tag-foot{color:var(--text-faint);font-size:var(--font-ui-smaller)}
+.rssd-works-tag-new{display:flex;gap:4px;min-width:0}
+.rssd-works-tag-new input{flex:1 1 0;min-width:0;height:24px;padding:0 6px;font-size:var(--font-ui-smaller)}
+.rssd-works-tag-new input.rssd-works-tag-new-group{flex:0 1 84px}
+.rssd-works-tag-new button{flex:none;height:24px;padding:0 8px;font-size:var(--font-ui-smaller)}
+.rssd-works-tag-foot{display:flex;align-items:center;gap:10px}
+.rssd-works-tag-foot span{margin-right:auto}
+button.rssd-works-tag-link{height:auto;padding:0;border:0;background:none;box-shadow:none;color:var(--text-accent);font-size:var(--font-ui-smaller);cursor:pointer}
 .rssd-tag-picker-work{margin:0 0 var(--size-4-2);font-weight:var(--font-semibold)}
 .rssd-filter-note{margin-top:4px;color:var(--text-faint);font-size:var(--font-ui-smaller)}
 .rssd-filter-saved,.rssd-filter-save{display:flex;align-items:center;gap:4px;margin-bottom:4px}
@@ -2556,6 +2582,7 @@ class WorksView extends ItemView{
    tag.setAttribute('aria-label','去掉这项筛选');tag.addEventListener('click',()=>this.setFilter(withoutChip(this.filterState,chip)));
   }
   if(chips.length>1){const clear=this.active.createEl('button',{cls:'rssd-works-clear',text:'全部清除'});clear.addEventListener('click',()=>this.setFilter(emptyFilter(f.locale)));}
+  this.drawTagStrip();
  }
  item(group,work){this.shown.set(work.file.path,work);if(work.kind==='topic')return this.topicCard(group,work);return this.layout==='cards'?this.card(group,work):this.row(group,work);}
  /** A topic still to be written: a dashed card, a light bulb in the topic's state colour, priority, type, due or update. */
@@ -2614,11 +2641,23 @@ class WorksView extends ItemView{
   const other=work.locale==='en'?'zh-CN':'en',doc=this.pairs?.document(work);
   if(doc&&this.pairs.has(other,doc,work))mark('languages',other==='en'?'EN':'中',other==='en'?'有英文版':'有中文版');
   for(const item of cardAttention({...work,checks:writer?.checks}))mark(item.icon,'',item.title,item.tone);
-  // A tag on the card is also the way to list the works that carry it: a click turns that filter on or off.
-  for(const item of tagChips(work.postTags,this.plugin.postTagsById(work.space),Number(work.version)||0)){
-   const on=this.filterState.postTags.includes(item.tagId),chip=mark(item.icon,item.text,item.title+(on?'。点一下取消按它筛选':'。点一下只看挂着它的作品'),item.tone);
-   chip.addClass('rssd-works-tagged');chip.toggleClass('is-filtering',on);
-   chip.addEventListener('click',event=>{event.stopPropagation();this.setFilter(toggled(this.filterState,'postTags',item.tagId));});
+  // External-post tags in a row of their own, where they are read, put on and taken off without leaving the list.
+  // A tag is also the way to list the works that carry it: a click turns that filter on or off.
+  const chips=tagChips(work.postTags,this.plugin.postTagsById(work.space),Number(work.version)||0),canTag=!Platform.isMobile&&!!this.plugin.postTarget(work.file);
+  if(chips.length||canTag){
+   // A work with no tag has no row for them: the way to add one sits at the end of the facts row.
+   const editing=this.tagging===work.file.path,tags=chips.length?card.createDiv({cls:'rssd-works-tags'}):row;
+   for(const item of chips){
+    const on=this.filterState.postTags.includes(item.tagId),chip=tags.createEl('button',{cls:'rssd-works-tagged'+(item.tone?' is-'+item.tone:'')+(work.postTags[item.tagId]?.pending?' is-pending':'')+(on?' is-filtering':''),attr:{type:'button','aria-label':item.title+(on?'。点一下取消按它筛选':'。点一下只看挂着它的作品')}});
+    setIcon(chip.createSpan({cls:'rssd-works-fact-icon'}),item.icon);chip.createSpan({text:item.text});
+    chip.addEventListener('click',event=>{event.stopPropagation();this.setFilter(toggled(this.filterState,'postTags',item.tagId));});
+   }
+   if(canTag){
+    const add=tags.createEl('button',{cls:'rssd-works-tag-add'+(chips.length?'':' is-lone')+(editing?' is-active':''),attr:{type:'button','aria-label':chips.length?'改外发标记':'挂外发标记','aria-expanded':String(editing)}});
+    setIcon(add.createSpan({cls:'rssd-works-fact-icon'}),chips.length?'plus':'tag');
+    add.addEventListener('click',event=>{event.stopPropagation();this.tagging=editing?null:work.file.path;this.render();});
+    if(editing)this.tagEditor(card,work);
+   }
   }
   // Who wrote it, on which machine: always shown, so a missing record is visible too.
   const label=writerLabel(writer),line=card.createDiv({cls:'rssd-works-writer'+(label?'':' is-missing')});
@@ -2694,6 +2733,63 @@ class WorksView extends ItemView{
   menu.showAtMouseEvent(event);
  }
  /** The works the list shows now (every page of it), without the topics: what a change to several works applies to. */
+ /**
+  * The tags of one work, edited on its card: every tag in use as a toggle that takes effect at once, and a field
+  * that makes a new tag and puts it on. A post link or a platform for a new tag is in the full picker.
+  */
+ tagEditor(card,work){
+  const plugin=this.plugin,file=work.file,target=plugin.postTarget(file);if(!target)return;
+  const box=card.createDiv({cls:'rssd-works-tag-editor'});
+  for(const type of ['click','contextmenu','keydown'])box.addEventListener(type,event=>event.stopPropagation());
+  const now=plugin.tagsOfFile(file),byId=plugin.postTagsById(target.workspaceId),carried=Object.keys(now);
+  const apply=async chosen=>{try{await plugin.setPostTags(file,chosen);}catch(error){new Notice('没有保存：'+(error?.message||error),8000);}this.render();};
+  const groups=postTagGroups(Object.values(byId).filter(tag=>!tag.retiredAt||now[tag.id]),{all:true});
+  if(!groups.length)box.createDiv({cls:'rssd-works-tag-note',text:'标记清单还是空的，在下面新建第一个。'});
+  for(const group of groups){
+   const line=box.createDiv({cls:'rssd-works-tag-group'});
+   line.createSpan({cls:'rssd-works-tag-group-name',text:group.retired?'已停用':group.group||'未分组'});
+   for(const tag of group.tags){
+    const on=!!now[tag.id],button=line.createEl('button',{cls:'rssd-works-tag-toggle'+(on?' is-on':''),attr:{type:'button','aria-pressed':String(on),'aria-label':tagName(tag)+(on?'：已挂上，点一下去掉':'：点一下挂上')}});
+    setIcon(button.createSpan({cls:'rssd-works-fact-icon'}),on?'check':tagIcon(tag));button.createSpan({text:tag.text});
+    button.addEventListener('click',()=>void apply(on?carried.filter(id=>id!==tag.id):[...carried,tag.id]));
+   }
+  }
+  const form=box.createEl('form',{cls:'rssd-works-tag-new'});
+  const text=form.createEl('input',{type:'text',attr:{placeholder:'新建标记，回车挂上',maxlength:'20','aria-label':'新标记的文字，最多 20 个字'}});
+  const group=form.createEl('input',{type:'text',cls:'rssd-works-tag-new-group',attr:{placeholder:'组（选填）',maxlength:'20','aria-label':'新标记放进哪个组，选填',list:'rssd-works-tag-groups'}});
+  const known=form.createEl('datalist',{attr:{id:'rssd-works-tag-groups'}});for(const name of new Set(Object.values(byId).map(tag=>tag.group).filter(Boolean)))known.createEl('option',{value:name});
+  const create=form.createEl('button',{text:'新建',attr:{type:'submit'}});
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();const words=text.value.trim();if(!words)return;
+   create.disabled=true;
+   try{const tag=await plugin.createPostTag(target.workspaceId,{text:words,group:group.value.trim(),platform:''});await apply([...carried,tag.id]);}
+   catch(error){new Notice('没有新建：'+(error?.message||error),8000);create.disabled=false;}
+  });
+  const foot=box.createDiv({cls:'rssd-works-tag-foot'});
+  foot.createSpan({text:'第 '+target.revision+' 版'});
+  const more=foot.createEl('button',{cls:'rssd-works-tag-link',text:'加链接、选平台…',attr:{type:'button'}});more.addEventListener('click',()=>plugin.tagWork(file));
+  const done=foot.createEl('button',{cls:'rssd-works-tag-link',text:'完成',attr:{type:'button'}});done.addEventListener('click',()=>{this.tagging=null;this.render();});
+ }
+ /**
+  * One line under the search box: the tags the listed language's works carry, each with its count, and the works
+  * that carry none. A click turns that filter on or off, so the tags are filtered by where they are shown.
+  */
+ drawTagStrip(){
+  if(!this.active)return;
+  if(!this.tagStrip){this.tagStrip=createDiv({cls:'rssd-works-tag-strip'});this.active.insertAdjacentElement?.('afterend',this.tagStrip);}
+  const strip=this.tagStrip,f=this.filterState,tags=this.plugin.allPostTags(),count=id=>this.counts?.postTags?.get(id)||0;
+  strip.empty();
+  const ids=postTagGroups(Object.values(tags),{all:true}).flatMap(group=>group.tags.map(tag=>tag.id)).filter(id=>count(id)||f.postTags.includes(id));
+  strip.toggle(ids.length>0);if(!ids.length)return;
+  setIcon(strip.createSpan({cls:'rssd-works-tag-strip-label',attr:{'aria-label':'外发标记'}}),'tags');
+  const chip=(id,text,icon,label)=>{
+   const on=f.postTags.includes(id),button=strip.createEl('button',{cls:'rssd-works-tagged'+(on?' is-filtering':''),attr:{type:'button','aria-pressed':String(on),'aria-label':label+(on?'。点一下取消筛选':'。点一下只看这些作品')}});
+   if(icon)setIcon(button.createSpan({cls:'rssd-works-fact-icon'}),icon);button.createSpan({text});button.createSpan({cls:'rssd-works-tag-count',text:String(count(id))});
+   button.addEventListener('click',()=>this.setFilter(toggled(this.filterState,'postTags',id)));
+  };
+  for(const id of ids)chip(id,tags[id]?.text||'已删除的标记',tagIcon(tags[id]),tagName(tags[id]));
+  chip(NOT_TAGGED,'未挂','','没有外发标记的作品');
+ }
  listedWorks(){return (this.matched||[]).filter(work=>work.kind!=='topic');}
  tagListed(){
   if(Platform.isMobile)return;
