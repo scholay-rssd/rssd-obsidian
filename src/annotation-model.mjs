@@ -34,9 +34,9 @@ export function sheetFromSaved(sections,saved){
 export const draftKey=({origin,workspaceId,articleId,locale,revision,formVersion})=>'rssd-annotation-v1:'+JSON.stringify([origin,workspaceId,articleId,locale,revision,formVersion]);
 /** Why the Center would not show the form, in the reader's words; null for anything unexpected. */
 export function unavailableReason(error){
- if(error?.code==='not_published')return '这篇还没有已发布的版本。只有已发布的版本可以标注。';
- if(error?.code==='not_annotatable')return '日程、历史和资源类记录不做标注。';
- if(error?.status===404&&error?.code!=='not_found')return '这个 Center 还不支持标注。';
+ if(error?.code==='not_published')return '这篇还没有已发布的版本。只有已发布的版本可以做数据标注。';
+ if(error?.code==='not_annotatable')return '日程、历史和资源类记录不做数据标注。';
+ if(error?.status===404&&error?.code!=='not_found')return '这个 Center 还不支持数据标注。';
  if(error?.code==='not_found')return 'Center 上找不到这篇作品。';
  return null;
 }

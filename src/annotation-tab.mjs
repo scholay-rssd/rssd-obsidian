@@ -1,10 +1,10 @@
-// The 标注 tab of the review sidebar: the Center's questionnaire for the published revision of the open work.
+// The 数据标注 tab of the review sidebar: the Center's questionnaire for the published revision of the open work.
 // The Center decides which questions apply and checks the answers; this file draws them and keeps an unsent
 // sheet on this device so that switching works or tabs loses nothing. Annotating never changes the work.
 import {Notice} from 'obsidian';
 import {missingAnswers,answerSheet,sheetFromSaved,draftKey,unavailableReason} from './annotation-model.mjs';
 
-export const ANNOTATION_TAB='标注';
+export const ANNOTATION_TAB='数据标注';
 export const annotationStyle=`
 .rssd-annotate-item{border-top:1px solid var(--background-modifier-border);padding:10px 0}
 .rssd-annotate-item[data-missing=true]{box-shadow:inset 3px 0 var(--text-error);padding-left:8px}
@@ -38,12 +38,12 @@ export function loadAnnotation(view){
 export function drawAnnotation(view,el){
  loadAnnotation(view);
  const state=view.annotation,front=view.front;
- if(state.loading){view.hint('正在向 Center 读取标注题目…');return;}
+ if(state.loading){view.hint('正在向 Center 读取数据标注题目…');return;}
  if(state.unavailable){view.hint(state.unavailable);return;}
- if(state.error){view.hint('标注题目暂时无法读取：'+state.error);el.createEl('button',{text:'重试'}).onclick=()=>{view.annotation=null;view.draw();};return;}
+ if(state.error){view.hint('数据标注题目暂时无法读取：'+state.error);el.createEl('button',{text:'重试'}).onclick=()=>{view.annotation=null;view.draw();};return;}
  const {target,sections,formVersion,mine}=state.data,answers=state.answers;
- el.createDiv({cls:'rssd-review-meta',text:'标注对象：已发布 v'+target.revision+' · 量表第 '+formVersion+' 版'});
- if(Number(front['rssd-version'])!==target.revision)view.hint('你打开的是稿件 v'+(front['rssd-version']||'—')+'，标注针对的是读者看到的已发布 v'+target.revision+'。');
+ el.createDiv({cls:'rssd-review-meta',text:'数据标注对象：已发布 v'+target.revision+' · 量表第 '+formVersion+' 版'});
+ if(Number(front['rssd-version'])!==target.revision)view.hint('你打开的是稿件 v'+(front['rssd-version']||'—')+'，数据标注针对的是读者看到的已发布 v'+target.revision+'。');
  if(mine)view.hint('你在 '+String(mine.createdAt).slice(0,10)+' 标注过这个版本。修改后重新提交会新增一条记录，以最新的为准。');
  const remember=()=>{view.app.saveLocalStorage(state.storage,answers);};
  // After a submit that found gaps, the count of what is left follows every answer.
@@ -75,7 +75,7 @@ export function drawAnnotation(view,el){
    }
   }
  }
- const actions=el.createDiv({cls:'rssd-annotate-actions'}),button=actions.createEl('button',{cls:'mod-cta',text:mine?'重新提交标注':'提交标注'});
+ const actions=el.createDiv({cls:'rssd-annotate-actions'}),button=actions.createEl('button',{cls:'mod-cta',text:mine?'重新提交数据标注':'提交数据标注'});
  const status=actions.createSpan({cls:'rssd-review-muted'});
  button.onclick=async()=>{
   const missing=missingAnswers(sections,answers);
@@ -89,7 +89,7 @@ export function drawAnnotation(view,el){
   try{
    const saved=await view.plugin.client().submitAnnotation({workspaceId:state.workspaceId,articleId:state.articleId,locale:state.locale,revision:target.revision,editionHash:target.editionHash,formVersion,answers:answerSheet(sections,answers)});
    view.app.saveLocalStorage(state.storage,null);state.data.mine=saved;state.answers=sheetFromSaved(sections,saved.answers);
-   new Notice('标注已提交。文章本身没有任何改动。');view.draw();
+   new Notice('数据标注已提交。文章本身没有任何改动。');view.draw();
   }catch(error){
    button.disabled=false;
    if(error?.code==='form_changed'||error?.code==='source_conflict'||error?.code==='not_published'){new Notice('量表或已发布版本有变化，已重新读取题目。你的回答保留在本机。',8000);view.annotation=null;view.draw();return;}

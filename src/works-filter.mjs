@@ -144,7 +144,7 @@ export function activeChips(filter,{sectionName=id=>id,spaceName=id=>id,tagName=
  if(filter.status!=='all')chips.push({facet:'status',value:filter.status,text:STATUS_LABELS[filter.status]});
  for(const id of filter.types||[])chips.push({facet:'types',value:id,text:WORK_TYPE_LABELS[id]});
  for(const id of filter.topicStates||[])chips.push({facet:'topicStates',value:id,text:'选题 · '+TOPIC_STATE_LABELS[id]});
- for(const id of filter.postTags)chips.push({facet:'postTags',value:id,text:id===NOT_TAGGED?'没有外发标签':tagName(id)||id});
+ for(const id of filter.postTags)chips.push({facet:'postTags',value:id,text:id===NOT_TAGGED?'没有外发标记':tagName(id)||id});
  for(const id of filter.withoutTags||[])chips.push({facet:'withoutTags',value:id,text:'没挂 '+(tagName(id)||id)});
  for(const id of filter.cardVariants)chips.push({facet:'cardVariants',value:id,text:CARD_VARIANTS[id]});
  for(const id of filter.spaces)chips.push({facet:'spaces',value:id,text:spaceName(id)||id});
