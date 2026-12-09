@@ -1115,7 +1115,7 @@ export default class RssdPlugin extends Plugin{
  async openNextToAnnotate(file){
   const next=nextToAnnotate(this.annotationQueue(),file?.path);
   if(!next){new Notice('没有其他待标注的作品了。');return false;}
-  await this.app.workspace.getLeaf(false).openFile(next.file);return true;
+  await this.openWorkFile(next.file);return true;
  }
  redrawWorks(){for(const leaf of this.app.workspace?.getLeavesOfType?.('rssd-works')||[])leaf.view?.render?.();}
  /** Read one space's tag list again; true when it changed. */
@@ -2024,17 +2024,17 @@ export default class RssdPlugin extends Plugin{
  workPanel(kind,el){return kind==='details'?new WorkDetails(this,el):new WorkOutline(this,el);}
  /** The work open in the editor, even while a sidebar tab has the focus. */
  /**
-  * The editable note, in the same tab bar as the four views. A work note already there is reused, and so is
-  * the empty editor tab; another note in that bar is left alone.
+  * The editable note, in the same tab bar as the outputs. A work that is already open keeps its tab and an
+  * empty editor tab is used up; otherwise the work gets a new tab at the end, so the works already open stay.
   */
  async openWorkNote(file){
   const workspace=this.app.workspace,group=this.editorTabGroup();
   const inEditor=leaf=>!workspace.rootSplit||leaf.getRoot?.()===workspace.rootSplit;
   const inGroup=leaf=>group?leaf.parent===group:inEditor(leaf);
   const works=workspace.getLeavesOfType('markdown').filter(leaf=>{const held=this.leafFile(leaf);return inGroup(leaf)&&held&&this.isWork(held);});
-  let leaf=works.find(item=>this.leafFile(item)===file)||works.sort((a,b)=>(b.activeTime||0)-(a.activeTime||0))[0]||workspace.getLeavesOfType('empty').find(inGroup);
+  let leaf=works.find(item=>this.leafFile(item)?.path===file.path)||workspace.getLeavesOfType('empty').find(inGroup);
   if(!leaf){
-   if(group?.type==='tabs'&&typeof workspace.createLeafInParent==='function')leaf=workspace.createLeafInParent(group,0);
+   if(group?.type==='tabs'&&typeof workspace.createLeafInParent==='function')leaf=workspace.createLeafInParent(group,group.children?.length||0);
    else leaf=this.previewTab();
   }
   if(!leaf)return null;
@@ -2043,8 +2043,8 @@ export default class RssdPlugin extends Plugin{
   return leaf;
  }
  /**
-  * Open a work from the Works list. The note and the four views share one tab bar, and a later choice
-  * replaces the work inside them. The note comes forward until one of the four views is already in front.
+  * Open a work from the Works list. Each work has its own tab; the outputs share that tab bar and show the
+  * work chosen last. The note comes forward until one of the outputs is already in front.
   */
  async openWorkFile(file){
   const workspace=this.app.workspace,front=workspace.getMostRecentLeaf?.();
