@@ -154,6 +154,16 @@ Nothing local or unmerged goes into a release. `--dry-run --out <folder>` builds
 
 Release builds carry their version and update themselves. A development build (`npm run build`) installs a signed release only when you check from Settings → RSSD or the command.
 
+## Agent conversation (prototype)
+
+On a computer, the ribbon's robot icon (or the command **Open the agent conversation**) opens a conversation with a coding agent as a tab of the right sidebar. The main area keeps its one tab bar with the work's note and previews, and everything that opens a work or a preview behaves as before. The plug-in starts the agent installed on this computer over the Agent Client Protocol (`src/acp.mjs`, `src/agent-chat.mjs`): Claude Code through `claude-agent-acp`, Codex through `codex-acp`, Cursor's `cursor-agent acp`, or Antigravity's `agy acp`. The agent uses its own sign-in and settings, works in the vault's folder, and each message points it at the work in front.
+
+The page follows the Scholay Workbench assistant. A turn is the message in a box that stays at the top while its turn scrolls, the agent's steps (thinking, tool calls with their files, changes and output, the plan) under a fold that reads "处理了 N 秒" once the turn ends, and the last answer below the fold with a copy button and the time. While a turn runs with more than four steps, the earlier ones are folded. The message box shows the work that goes with the message, the agent with a dot for whether it answered, the mode, and the model and reasoning level when the agent offers a choice. Enter sends. The agent is started when the page opens, so a missing program or sign-in shows above the conversation with the command to run, before anything is typed.
+
+The plug-in gives the agent no file or terminal access of its own; the agent uses its own tools, and every permission it asks for is shown as a card with buttons in the conversation. Whether it asks is the agent's own mode. Claude Code is put into its ask-first mode when the conversation starts, whatever its settings say; for the other agents the message box shows the mode they are in. A change the agent makes to a linked work is an edit like any other, so automatic sync saves it to the Center as a private draft.
+
+Not done yet: keeping a conversation after its tab closes, several conversations, changing the mode, attaching files or images, RSSD's own writing tools and Center production.
+
 ## Not yet
 
 Publishing, live production logs, the chat sidebar, merge view, logged-in source pages, and renaming or deleting works from the vault.
