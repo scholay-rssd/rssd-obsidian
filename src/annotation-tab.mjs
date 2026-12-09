@@ -13,6 +13,7 @@ export const annotationStyle=`
 .rssd-annotate-options label,.rssd-annotate-scale label{display:flex;gap:6px;align-items:baseline;cursor:pointer}
 .rssd-annotate-scale{display:flex;gap:10px;align-items:center}
 .rssd-annotate-anchors{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;color:var(--text-muted);font-size:var(--font-ui-smaller);margin-top:2px}
+.rssd-annotate-next{margin:6px 0 2px}
 .rssd-annotate-actions{position:sticky;bottom:0;background:var(--background-secondary);padding:10px 0;border-top:1px solid var(--background-modifier-border);display:flex;gap:8px;align-items:center}
 `;
 
@@ -44,7 +45,12 @@ export function drawAnnotation(view,el){
  const {target,sections,formVersion,mine}=state.data,answers=state.answers;
  el.createDiv({cls:'rssd-review-meta',text:'数据标注对象：已发布 v'+target.revision+' · 量表第 '+formVersion+' 版'});
  if(Number(front['rssd-version'])!==target.revision)view.hint('你打开的是稿件 v'+(front['rssd-version']||'—')+'，数据标注针对的是读者看到的已发布 v'+target.revision+'。');
- if(mine)view.hint('你在 '+String(mine.createdAt).slice(0,10)+' 标注过这个版本。修改后重新提交会新增一条记录，以最新的为准。');
+ if(mine){
+  view.hint('你在 '+String(mine.createdAt).slice(0,10)+' 标注过这个版本。修改后重新提交会新增一条记录，以最新的为准。');
+  // Done with this one: the way on to the next work that still waits, in the Works list's newest-first order.
+  const left=view.plugin.annotationQueue?.().filter(work=>work.annotation==='todo'&&work.key!==view.file?.path).length||0;
+  if(left){const next=el.createEl('button',{cls:'rssd-annotate-next',text:'下一篇待标注（还有 '+left+' 篇）'});next.onclick=()=>void view.plugin.openNextToAnnotate(view.file);}
+ }
  const remember=()=>{view.app.saveLocalStorage(state.storage,answers);};
  // After a submit that found gaps, the count of what is left follows every answer.
  let recount=()=>{};
@@ -88,7 +94,7 @@ export function drawAnnotation(view,el){
   button.disabled=true;status.setText('正在提交…');
   try{
    const saved=await view.plugin.client().submitAnnotation({workspaceId:state.workspaceId,articleId:state.articleId,locale:state.locale,revision:target.revision,editionHash:target.editionHash,formVersion,answers:answerSheet(sections,answers)});
-   view.app.saveLocalStorage(state.storage,null);state.data.mine=saved;state.answers=sheetFromSaved(sections,saved.answers);
+   view.app.saveLocalStorage(state.storage,null);state.data.mine=saved;void view.plugin.noteAnnotation?.(state.workspaceId,{workId:saved.workId||target.workId,locale:state.locale,revision:target.revision,formVersion});state.answers=sheetFromSaved(sections,saved.answers);
    new Notice('数据标注已提交。文章本身没有任何改动。');view.draw();
   }catch(error){
    button.disabled=false;

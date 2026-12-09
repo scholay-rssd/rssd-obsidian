@@ -32,6 +32,8 @@ export const TOPIC_STATE_LABELS=Object.freeze({new:'还没存到 Center',queued:
 export const DATE_RANGES=Object.freeze({'7d':'最近 7 天','30d':'最近 30 天',month:'本月'});
 /** How the list is ordered. */
 export const SORTS=Object.freeze({newest:'最新在前',oldest:'最早在前',title:'按标题'});
+/** Whether a published work still waits for this person's annotation (annotation-model.mjs annotationStatus). */
+export const ANNOTATION_LABELS=Object.freeze({todo:'待标注',done:'已标注'});
 export const CARD_VARIANTS=Object.freeze({'ai-image':'模型生图','ai-code':'智能排版'});
 /** The external-post tags a work carries (its `postTags`, see external-posts.mjs) are filtered by tag ID; this one is
  * "none". `postTags` lists works that carry any of the chosen tags; `withoutTags` leaves out works that carry any of
@@ -41,7 +43,7 @@ export {NOT_TAGGED};
 export const NO_WRITER='';
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 
-export function emptyFilter(locale='zh-CN'){return {stages:[...DEFAULT_STAGES],status:'all',locale,types:[],topicStates:[],postTags:[],withoutTags:[],cardVariants:[],spaces:[],sections:[],agents:[],models:[],machines:[],range:'',from:'',to:''};}
+export function emptyFilter(locale='zh-CN'){return {stages:[...DEFAULT_STAGES],status:'all',locale,types:[],topicStates:[],postTags:[],withoutTags:[],cardVariants:[],annotation:[],spaces:[],sections:[],agents:[],models:[],machines:[],range:'',from:'',to:''};}
 
 /** A filter read back from storage or built by the panel: anything unknown or malformed falls back to "all".
  * A named date range takes the place of fixed dates; `withDates` turns it into dates for the day it is read. */
@@ -55,7 +57,7 @@ export function normalizeFilter(value){
  const chosen=STAGES.filter(id=>Array.isArray(v.stages)&&v.stages.includes(id)),stages=chosen.length?chosen:[...DEFAULT_STAGES];
  return {stages,status:STATUSES.includes(v.status)?v.status:base.status,locale:LOCALES.includes(v.locale)?v.locale:base.locale,
   types:list(v.types).filter(id=>Object.hasOwn(WORK_TYPE_LABELS,id)),topicStates:list(v.topicStates).filter(id=>Object.hasOwn(TOPIC_STATE_LABELS,id)),
-  postTags:list(v.postTags).filter(Boolean),withoutTags:list(v.withoutTags).filter(id=>id&&id!==NOT_TAGGED&&!list(v.postTags).includes(id)),cardVariants:list(v.cardVariants).filter(id=>Object.hasOwn(CARD_VARIANTS,id)),
+  postTags:list(v.postTags).filter(Boolean),withoutTags:list(v.withoutTags).filter(id=>id&&id!==NOT_TAGGED&&!list(v.postTags).includes(id)),cardVariants:list(v.cardVariants).filter(id=>Object.hasOwn(CARD_VARIANTS,id)),annotation:list(v.annotation).filter(id=>Object.hasOwn(ANNOTATION_LABELS,id)),
   spaces:list(v.spaces),sections:list(v.sections),agents:list(v.agents),models:list(v.models),machines:list(v.machines),range,from,to};
 }
 /** The filter with a named date range turned into the dates it means today; `matches` and `facetCounts` take this. */
@@ -89,6 +91,7 @@ export function matches(work,filter,{state,writer,query=''}={},skip=''){
  if(skip!=='postTags'&&filter.postTags.length&&!tagIdsOf(work.postTags).some(id=>filter.postTags.includes(id)))return false;
  if(filter.withoutTags?.length&&Object.keys(work.postTags||{}).some(id=>filter.withoutTags.includes(id)))return false;
  if(skip!=='cardVariants'&&filter.cardVariants.length&&!work.cardVariants?.some(id=>filter.cardVariants.includes(id)))return false;
+ if(skip!=='annotation'&&filter.annotation?.length&&!filter.annotation.includes(work.annotation||''))return false;
  // A vault of several spaces: `space` is the work's space, and `section` is unique across spaces.
  if(skip!=='spaces'&&filter.spaces.length&&!filter.spaces.includes(work.space||''))return false;
  if(skip!=='sections'&&filter.sections.length&&!filter.sections.includes(work.section||''))return false;
@@ -107,7 +110,7 @@ export function matches(work,filter,{state,writer,query=''}={},skip=''){
  * not (a space is counted without the chosen sections as well). `context(work)` returns {state, writer}. Sections, agents, models and machines come back as Maps of value → count.
  */
 export function facetCounts(works,filter,context,query=''){
- const counts={stages:{topic:0,draft:0,published:0},types:new Map(),topicStates:new Map(),status:{all:0,edited:0,check:0},locale:{'zh-CN':0,en:0},postTags:new Map(),cardVariants:new Map(),spaces:new Map(),sections:new Map(),agents:new Map(),models:new Map(),machines:new Map(),dates:0};
+ const counts={stages:{topic:0,draft:0,published:0},types:new Map(),topicStates:new Map(),status:{all:0,edited:0,check:0},locale:{'zh-CN':0,en:0},postTags:new Map(),cardVariants:new Map(),annotation:new Map(),spaces:new Map(),sections:new Map(),agents:new Map(),models:new Map(),machines:new Map(),dates:0};
  const add=(map,key)=>map.set(key,(map.get(key)||0)+1);
  // A section belongs to one space, so a chosen section would count every other space as empty: spaces are counted
  // without the sections.
@@ -121,6 +124,7 @@ export function facetCounts(works,filter,context,query=''){
   if(matches(work,filter,c,'locale'))counts.locale[localeOf(work)]++;
   if(matches(work,filter,c,'postTags'))for(const id of tagIdsOf(work.postTags))add(counts.postTags,id);
   if(matches(work,filter,c,'cardVariants'))for(const id of work.cardVariants||[])add(counts.cardVariants,id);
+  if(work.annotation&&matches(work,filter,c,'annotation'))add(counts.annotation,work.annotation);
   if(matches(work,apart,c,'spaces'))add(counts.spaces,work.space||'');
   if(matches(work,filter,c,'sections'))add(counts.sections,work.section||'');
   if(matches(work,filter,c,'agents'))add(counts.agents,agentOf(c.writer));
@@ -132,7 +136,7 @@ export function facetCounts(works,filter,context,query=''){
 }
 
 /** How many facets narrow the list (the language is a choice of list, not a narrowing). */
-export const narrowedBy=filter=>(filter.stages.length!==DEFAULT_STAGES.length||filter.stages.some(id=>!DEFAULT_STAGES.includes(id)))+(filter.status!=='all')+((filter.types?.length||0)>0)+((filter.topicStates?.length||0)>0)+(filter.postTags.length>0)+((filter.withoutTags?.length||0)>0)+(filter.cardVariants.length>0)+(filter.spaces.length>0)+(filter.sections.length>0)+(filter.agents.length>0)+(filter.models.length>0)+(filter.machines.length>0)+(!!(filter.range||filter.from||filter.to));
+export const narrowedBy=filter=>(filter.stages.length!==DEFAULT_STAGES.length||filter.stages.some(id=>!DEFAULT_STAGES.includes(id)))+(filter.status!=='all')+((filter.types?.length||0)>0)+((filter.topicStates?.length||0)>0)+(filter.postTags.length>0)+((filter.withoutTags?.length||0)>0)+(filter.cardVariants.length>0)+((filter.annotation?.length||0)>0)+(filter.spaces.length>0)+(filter.sections.length>0)+(filter.agents.length>0)+(filter.models.length>0)+(filter.machines.length>0)+(!!(filter.range||filter.from||filter.to));
 
 /**
  * One removable chip per chosen value, in the panel's order. `sectionName(id)` names a section, `spaceName(id)` a
@@ -147,6 +151,7 @@ export function activeChips(filter,{sectionName=id=>id,spaceName=id=>id,tagName=
  for(const id of filter.postTags)chips.push({facet:'postTags',value:id,text:id===NOT_TAGGED?'没有外发标记':tagName(id)||id});
  for(const id of filter.withoutTags||[])chips.push({facet:'withoutTags',value:id,text:'没挂 '+(tagName(id)||id)});
  for(const id of filter.cardVariants)chips.push({facet:'cardVariants',value:id,text:CARD_VARIANTS[id]});
+ for(const id of filter.annotation||[])chips.push({facet:'annotation',value:id,text:ANNOTATION_LABELS[id]});
  for(const id of filter.spaces)chips.push({facet:'spaces',value:id,text:spaceName(id)||id});
  for(const id of filter.sections)chips.push({facet:'sections',value:id,text:sectionName(id)||'没有栏目'});
  for(const agent of filter.agents)chips.push({facet:'agents',value:agent,text:agent||'没有记录 Agent'});
@@ -162,7 +167,7 @@ export function withoutChip(filter,{facet,value}){
  if(facet==='status')next.status='all';
  else if(facet==='dates'){next.range='';next.from='';next.to='';}
  else if(facet==='stages'){const left=next.stages.filter(item=>item!==value);next.stages=left.length?left:[...DEFAULT_STAGES];}
- else if(['types','topicStates','postTags','withoutTags','cardVariants','spaces','sections','agents','models','machines'].includes(facet))next[facet]=next[facet].filter(item=>item!==value);
+ else if(['types','topicStates','postTags','withoutTags','cardVariants','annotation','spaces','sections','agents','models','machines'].includes(facet))next[facet]=next[facet].filter(item=>item!==value);
  return next;
 }
 /** The filter with one value of a multi-choice facet turned on or off. The last stage left stays on. */

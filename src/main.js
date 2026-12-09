@@ -20,7 +20,8 @@ import {readerCatalog,filterCatalog,readerArticle,MEDIA_HOST} from './reader.mjs
 import {workLabel,labelText,tabTitle} from './titles.mjs';
 import {agoText,cardChips,cardStatus,cardAttention,shortDate,mediaName,noteFacts,lengthText,writerOf,writerLabel,isBrandLine} from './work-cards.mjs';
 import {internalNotes,hasOpenChecks,runHistory,rowNotes,anchorMatches} from './private-notes.mjs';
-import {emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,STATUS_LABELS,CHECK_HINT,WORK_TYPE_LABELS,TOPIC_STATE_LABELS,DATE_RANGES,SORTS} from './works-filter.mjs';
+import {spaceAnnotationState,withAnnotated,annotationStatus,nextToAnnotate} from './annotation-model.mjs';
+import {ANNOTATION_LABELS,emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,STATUS_LABELS,CHECK_HINT,WORK_TYPE_LABELS,TOPIC_STATE_LABELS,DATE_RANGES,SORTS} from './works-filter.mjs';
 import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
 import {SettingsLog,baselineBucket} from './settings-log.mjs';
 import {layoutMode,spaceFolderName,VaultLayout,prefixedVault,SPACES} from './vault-layout.mjs';
@@ -48,7 +49,7 @@ export const DEFAULT_ORIGIN=typeof RSSD_DEFAULT_ORIGIN==='string'?RSSD_DEFAULT_O
 const RELEASE_KEY=typeof RSSD_RELEASE_KEY==='string'&&RSSD_RELEASE_KEY?RSSD_RELEASE_KEY:null;
 // The version a release build was built as. A development build has none and updates only on a manual check.
 const BUILD_VERSION=typeof RSSD_BUILD_VERSION==='string'?RSSD_BUILD_VERSION:'';
-const DEFAULTS={...POOL_DEFAULTS,tokenSecret:'',pluginUpdates:true,skippedPluginRelease:null,origin:'',readerSpace:'',readerLocale:'zh-CN',readerDrafts:false,deviceName:'',workspaceId:'',layout:'',center:false,publicationState:{},externalPostState:{},externalPostQueue:[],cloudCards:{},keyRevoked:false,spaceFolders:{},syncSpaces:{},pathRecordsBySpace:{},baselines:{},baselinesByLocale:{},pathRecords:{},allowAutomation:false,autoSync:true,previewOpened:false,layoutVersion:0,propertiesBefore:null};
+const DEFAULTS={...POOL_DEFAULTS,tokenSecret:'',pluginUpdates:true,skippedPluginRelease:null,origin:'',readerSpace:'',readerLocale:'zh-CN',readerDrafts:false,deviceName:'',workspaceId:'',layout:'',center:false,publicationState:{},annotationState:{},externalPostState:{},externalPostQueue:[],cloudCards:{},keyRevoked:false,spaceFolders:{},syncSpaces:{},pathRecordsBySpace:{},baselines:{},baselinesByLocale:{},pathRecords:{},allowAutomation:false,autoSync:true,previewOpened:false,layoutVersion:0,propertiesBefore:null};
 const LOCALES=['zh-CN','en'];
 // The RSSD tabs, in order: each is one output of the open work, so Obsidian's own tab bar is where you choose
 // between them.
@@ -1044,6 +1045,50 @@ export default class RssdPlugin extends Plugin{
   await this.saveSettings().catch(()=>{});
   this.redrawWorks();
  }
+ /**
+  * Which published works this device has annotated, per synced space (annotation-model.mjs). A Center without
+  * annotations, or a failed read, keeps the old state; a space never read has none, and its works are not sorted
+  * into 待标注 and 已标注.
+  */
+ async refreshAnnotations(spaces=this.syncSpaces()){
+  let client;try{client=this.client();}catch{return;}
+  const state=this.settings.annotationState??={};
+  try{
+   const formVersion=(await client.annotationForm())?.version;if(formVersion==null)return;
+   for(const space of spaces){
+    try{
+     const rows=[];
+     for(let offset=0;offset<5000;offset+=200){const page=await client.annotations({workspaceId:space,limit:200,offset});rows.push(...page);if(page.length<200)break;}
+     state[space]=spaceAnnotationState(formVersion,rows);
+    }catch(error){console.error('RSSD annotations',space,error?.status,error?.code,error?.message);}
+   }
+  }catch(error){if(error?.status!==404)console.error('RSSD annotations',error?.status,error?.code,error?.message);return;}
+  await this.saveSettings().catch(()=>{});
+  this.redrawWorks();
+ }
+ /** 'todo', 'done' or '' for one note (annotationStatus). */
+ annotationOf(file){
+  const p=this.app.metadataCache.getFileCache(file)?.frontmatter;if(!p?.['rssd-id'])return '';
+  const space=this.spaceOf(file),locale=String(p['rssd-locale']||'zh-CN');
+  return annotationStatus(this.settings.annotationState?.[space],{workId:baselineBucket(this.settings,space,locale)?.[String(p['rssd-id'])]?.workId,locale,publishedVersion:p['rssd-published-version'],kind:p['rssd-kind']});
+ }
+ /** A sheet was just submitted: the work is annotated from now on, without waiting for the next read. */
+ async noteAnnotation(space,saved){
+  const state=this.settings.annotationState??={};if(!state[space])return;
+  state[space]=withAnnotated(state[space],saved);
+  await this.saveSettings().catch(()=>{});this.redrawWorks();
+ }
+ /** The works still to annotate, newest first, as {key, file, annotation}; the list the "next" button walks. */
+ annotationQueue(){
+  const works=this.app.vault.getMarkdownFiles().filter(file=>this.isWork(file)).map(file=>({key:file.path,file,annotation:this.annotationOf(file),date:fieldText(this.app.metadataCache.getFileCache(file)?.frontmatter?.date)}));
+  return works.sort((a,b)=>b.date.localeCompare(a.date)||a.key.localeCompare(b.key));
+ }
+ /** Open the next work that waits for annotation after `file`; false when none does. */
+ async openNextToAnnotate(file){
+  const next=nextToAnnotate(this.annotationQueue(),file?.path);
+  if(!next){new Notice('没有其他待标注的作品了。');return false;}
+  await this.app.workspace.getLeaf(false).openFile(next.file);return true;
+ }
  redrawWorks(){for(const leaf of this.app.workspace?.getLeavesOfType?.('rssd-works')||[])leaf.view?.render?.();}
  /** Read one space's tag list again; true when it changed. */
  async refreshPostTags(space){
@@ -1366,6 +1411,7 @@ export default class RssdPlugin extends Plugin{
    // A vault whose key includes RSSD Center also brings its topics and publication states up to date.
    if(isCenterVault(this.settings)){await this.refreshPublications();void this.topicPool?.update({quiet:true});}
    void this.flushExternalPosts().then(()=>this.refreshExternalPosts());
+   void this.refreshAnnotations();
    void this.refreshCloudCards();
    // The footer shows how it went: 'done', 'incomplete' or 'failed'.
    return incomplete?'incomplete':'done';
@@ -2174,6 +2220,8 @@ class WorksFilterPanel{
    if(!any)note(tagBox,(Object.keys(tags).length?'现在列出的作品都还没挂标记。':'标记清单还是空的。')+'在作品上点右键，选“外发标记…”，可以挂上已有的标记，也可以新建。挂上以后，点卡片上的标记就能按它筛选。');
   }
   options(group('cardVariants','卡片版本',f.cardVariants.length),'cardVariants',Object.entries(CARD_VARIANTS).map(([value,name])=>({value,name,count:c.cardVariants.get(value)||0})));
+  // 待标注 and 已标注, where the Center's annotations were read: a published work this device has or has not answered.
+  if(c.annotation.size||f.annotation.length)options(group('annotation','数据标注',f.annotation.length),'annotation',Object.entries(ANNOTATION_LABELS).map(([value,name])=>({value,name,count:c.annotation.get(value)||0})),true);
   // Agents, models and machines by name, so an option keeps its place as the counts change; "not recorded" last.
   const writerNote=view.writerNote();
   for(const [facet,title] of [['agents','Agent'],['models','模型'],['machines','机器']]){
@@ -2260,7 +2308,7 @@ class WorksView extends ItemView{
     cardVariants:Object.keys(CARD_VARIANTS).filter(id=>this.plugin.hasCardVariant(file,id)),
     section:this.plugin.multiSpace()?space+'/'+sectionId:sectionId,type:this.plugin.workType(file),
     publication:publicationOf(this.plugin.settings.publicationState?.[space],{workId:baselineBucket(this.plugin.settings,space,String(p['rssd-locale']||'zh-CN'))?.[String(p['rssd-id'])]?.workId,locale:String(p['rssd-locale']||'zh-CN'),title:String(p.title||'')}),author:String(p.author??''),category:String(p.category??''),
-    version:p['rssd-version'],publishedVersion:p['rssd-published-version'],
+    version:p['rssd-version'],publishedVersion:p['rssd-published-version'],annotation:this.plugin.annotationOf(file),
     postTags:editionTags(this.plugin.settings.externalPostState,this.plugin.settings.externalPostQueue,{space,workId:baselineBucket(this.plugin.settings,space,String(p['rssd-locale']||'zh-CN'))?.[String(p['rssd-id'])]?.workId,locale:String(p['rssd-locale']||'zh-CN')}),
     media:(this.app.metadataCache.getFileCache(file)?.embeds||[]).map(embed=>mediaName(embed.link)).filter(Boolean)});
   }

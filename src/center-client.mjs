@@ -125,6 +125,10 @@ export function createCenterClient({http,origin,token}){
   privateNotes:(workspaceId,articleId,revision)=>request(editorial(workspaceId,'source-archives/private-notes/'+encodeURIComponent(articleId)+(revision?'?'+query({revision}):''))),
   /** What to ask about one work's published revision: the form sections that apply and this device's own answers. */
   annotationTarget:(workspaceId,articleId,locale)=>request('/annotations/target?'+query({workspaceId,articleId,locale})),
+  /** The current annotation form; its `version` says which answers still count. */
+  annotationForm:()=>request('/annotations/form'),
+  /** The annotations this device may see, newest first: {workspaceId, limit 1-200, offset}. */
+  annotations:options=>request('/annotations?'+query(options)),
   /** Whether the space's Center keeps external posts and tags (`external-posts-v2`); only then are records sent. */
   externalPostsSupported:async workspaceId=>(await capabilities(workspaceId)).includes('external-posts-v2'),
   /** The organization's shared tag list, retired tags included (contracts/external-posts.mjs postTag). */
