@@ -278,13 +278,12 @@ const TITLE_STYLE=`
    bottom corners are drawn separately in the tab colour, so the flash left square notches there. */
 .workspace-split.mod-root .workspace-tab-header.is-flashing{background-color:var(--tab-background-active)!important;color:var(--tab-text-color-focused-active);mix-blend-mode:normal;border-radius:var(--tab-radius-active);transition:none}
 .workspace-split.mod-root .workspace-tab-header.is-flashing:not(.is-active){background-color:transparent!important}
-/* In a work note's header: 文章 and 卡片 open as tabs beside the note. */
-.rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:var(--size-2-3);margin:0 var(--size-4-2) 0 var(--size-2-2);-webkit-app-region:no-drag}
+/* The same switch at the start of the header of a work's three tabs: which form this is, and the way to the others. */
+.rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:2px;margin:0 var(--size-4-2) 0 var(--size-2-2);padding:2px;border-radius:7px;background:var(--background-modifier-hover);-webkit-app-region:no-drag}
 .rssd-form-switch button{display:inline-flex;align-items:center;gap:4px;flex:none;height:22px;padding:0 9px;margin:0;border:0;border-radius:5px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:22px;cursor:pointer}
+.rssd-form-switch button svg{width:13px;height:13px}
 .rssd-form-switch button:hover{color:var(--text-normal)}
-.rssd-form-switch button.rssd-form-open{box-shadow:inset 0 0 0 1px var(--background-modifier-border)}
-.rssd-form-switch button.rssd-form-open:hover{background:var(--background-modifier-hover)}
-.rssd-form-switch button.rssd-form-open svg{width:13px;height:13px}
+.rssd-form-switch button[aria-checked="true"]{background:var(--background-primary);color:var(--text-normal);font-weight:var(--font-semibold);box-shadow:0 1px 2px rgba(0,0,0,.14)}
 /* The left sidebar's tab icons are hidden: the ribbon switches between Files, Search and Works. */
 body.rssd-one-row .mod-left-split .workspace-tab-header-container-inner{display:none}
 body.rssd-one-row .mod-left-split .workspace-tab-header-container .workspace-tab-header-spacer{flex:1 1 auto}
@@ -1872,51 +1871,51 @@ export default class RssdPlugin extends Plugin{
   return true;
  }
  /**
-  * The buttons in a work note's header (work-tabs.mjs): 文章 and 卡片 open the output tabs beside it. An output tab is headed by its work, as the note is. Desktop only; `restore` undoes
-  * it, for unloading.
+  * The same header for a work's three tabs (work-tabs.mjs): the switch between 编辑, 文章 and 卡片, then the
+  * work's date and title, then what that tab alone needs. 文章 stands in for the note's reading mode, so the note's
+  * own reading-mode button is put away. Desktop only; `restore` undoes it, for unloading.
   */
  syncWorkTabs({restore=false}={}){
   if(Platform.isMobile)return;
   try{
    const workspace=this.app.workspace;
-   for(const leaf of workspace.getLeavesOfType?.('markdown')||[]){
+   for(const type of ['markdown',...EDITOR_VIEWS])for(const leaf of workspace.getLeavesOfType?.(type)||[]){
     const view=leaf.view,header=view?.containerEl?.querySelector?.('.view-header');if(!header)continue;
-    const file=this.leafFile(leaf),form=!restore&&file&&this.isWork(file)?formOf({type:'markdown',mode:view.getMode?.()}):'';
+    const note=type==='markdown',file=note?this.leafFile(leaf):view.titleFile||view.file,work=!restore&&file&&this.isWork(file)?file:null;
+    const form=work||!note&&!restore?formOf({type}):'';
+    if(note)view.modeButtonEl?.toggle?.(!form);
+    else{
+     // An output tab is headed by its work, as the note is, not by "Article view".
+     const label=work?this.workLabel(work):null,container=header.querySelector('.view-header-title-container');
+     view.containerEl.toggleClass?.('rssd-work-output',!!label);
+     let name=container?.querySelector('.rssd-work-header');
+     if(label&&container){if(!name)name=container.createDiv({cls:'rssd-work-header'});name.empty();if(label.date)name.createSpan({cls:'rssd-date',text:label.date});name.createSpan({text:label.title});}
+     else name?.remove();
+    }
     let bar=header.querySelector('.rssd-form-switch');
     if(!form){bar?.remove();continue;}
     if(!bar){
-     bar=createDiv({cls:'rssd-form-switch'});
+     bar=createDiv({cls:'rssd-form-switch',attr:{role:'radiogroup','aria-label':'作品的形态'}});
      for(const item of WORK_FORMS){
-      const button=bar.createEl('button',{cls:'rssd-form-open',attr:{type:'button','data-form':item.id,'aria-label':item.hint}});
+      const button=bar.createEl('button',{attr:{type:'button',role:'radio','data-form':item.id,'aria-label':item.hint}});
       setIcon(button.createSpan(),item.icon);button.createSpan({text:item.label});
       button.addEventListener('click',()=>void this.showForm(leaf,item.id));
      }
-     // Before the title, so the controls keep their place whatever the actions after the title are.
+     // Before the title, so the switch is in the same place in all three tabs.
      const title=header.querySelector('.view-header-title-container');if(title)header.insertBefore(bar,title);else header.appendChild(bar);
     }
-   }
-   for(const type of EDITOR_VIEWS)for(const leaf of workspace.getLeavesOfType?.(type)||[]){
-    const view=leaf.view,container=view?.containerEl?.querySelector?.('.view-header-title-container');if(!container)continue;
-    const label=restore?null:this.workLabel(view.titleFile||view.file);
-    view.containerEl.toggleClass?.('rssd-work-output',!!label);
-    let name=container.querySelector('.rssd-work-header');
-    if(label){if(!name)name=container.createDiv({cls:'rssd-work-header'});name.empty();if(label.date)name.createSpan({cls:'rssd-date',text:label.date});name.createSpan({text:label.title});}
-    else name?.remove();
+    for(const button of bar.querySelectorAll('button'))button.setAttribute('aria-checked',String(button.dataset.form===form));
    }
   }catch(error){console.error('RSSD work tabs',error);}
  }
- /** Show the work of one tab in another of its forms: the note (editing or reading), the article or the cards. */
+ /** Go from one of a work's tabs to another of its forms: the note, the article or the cards. */
  async showForm(leaf,form){
   const workspace=this.app.workspace,type=leaf?.view?.getViewType?.();
   const held=type==='markdown'?this.leafFile(leaf):leaf?.view?.titleFile||leaf?.view?.file,file=held&&this.isWork(held)?held:this.currentWork();
-  if(!file)return;
+  if(!file||formOf({type})===form)return;
   const target=formTarget(form);
-  if(target.type!=='markdown'){this.shownWork=file;await this.openView(target.type,file);this.syncWorkTabs();return;}
-  const note=type==='markdown'?leaf:await this.openWorkNote(file);if(!note)return;
-  await note.loadIfDeferred?.();
-  const state=note.getViewState?.();
-  if(state&&(state.state?.mode||'source')!==target.mode)await note.setViewState({...state,state:{...state.state,mode:target.mode}});
-  workspace.revealLeaf(note);workspace.setActiveLeaf?.(note,{focus:true});
+  if(target.type!=='markdown'){this.shownWork=file;await this.openView(target.type,file);}
+  else{const note=await this.openWorkNote(file);if(!note)return;workspace.revealLeaf(note);workspace.setActiveLeaf?.(note,{focus:true});}
   this.syncWorkTabs();
  }
  /** Show one of the output tabs where it is, or open it beside the note; `given` is the work to show in it. */
