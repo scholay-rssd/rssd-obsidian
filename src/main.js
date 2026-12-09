@@ -268,6 +268,10 @@ const TITLE_STYLE=`
 .rssd-works button.rssd-works-pull.is-failed{color:var(--color-red);animation:rssd-shake .4s ease-in-out}
 .rssd-works-pulled.is-fresh{animation:rssd-fade .6s ease-out}
 /* Update and Save in the sidebar's tab bar: icons with a count badge, a thin bar under them while busy. */
+/* Obsidian flashes a tab header yellow for 750ms when revealLeaf switches tabs. The active tab's two
+   bottom corners are drawn separately in the tab colour, so the flash left square notches there. */
+.workspace-split.mod-root .workspace-tab-header.is-flashing{background-color:var(--tab-background-active)!important;color:var(--tab-text-color-focused-active);mix-blend-mode:normal;border-radius:var(--tab-radius-active);transition:none}
+.workspace-split.mod-root .workspace-tab-header.is-flashing:not(.is-active){background-color:transparent!important}
 /* The left sidebar's tab icons are hidden: the ribbon switches between Files, Search and Works. */
 body.rssd-one-row .mod-left-split .workspace-tab-header-container-inner{display:none}
 body.rssd-one-row .mod-left-split .workspace-tab-header-container .workspace-tab-header-spacer{flex:1 1 auto}
