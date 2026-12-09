@@ -52,7 +52,9 @@ test('stopping a turn cancels an open question and ends the turn',async t=>{
 test('an agent that needs signing in, exits or is missing is reported with what to do',async t=>{
  const auth=chatWith({STAND_IN_AUTH:'1'});t.after(()=>auth.stop());
  await auth.send('hi');
- assert.match(auth.items.at(-1).text,/Authentication required.*claude auth login/);
+ assert.match(auth.items.at(-1).text,/Authentication required\. Sign in.*claude auth login/);
+ const signedOut=chatWith({STAND_IN_AUTH:'1'});t.after(()=>signedOut.stop());
+ assert.equal(await signedOut.check(),false);assert.equal(signedOut.problem.signedOut,true);assert.equal(signedOut.problem.missing,false);
  const dies=chatWith();t.after(()=>dies.stop());
  await dies.send('die');
  assert.equal(dies.items.filter(i=>i.kind==='error').length,1);assert.match(dies.items.at(-1).text,/stopped \(exit 3\)/);

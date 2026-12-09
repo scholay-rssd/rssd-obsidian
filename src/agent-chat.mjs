@@ -89,7 +89,7 @@ export class AgentChat{
  }
  /** Whether the agent answers: start it and open a session, without sending anything. */
  async check(){
-  try{await this.connect();return true;}catch(error){this.problem={text:this.failure(error),detail:String(error?.detail||''),missing:error?.code==='ENOENT'};this.state='idle';this.changed();return false;}
+  try{await this.connect();return true;}catch(error){this.problem={text:this.failure(error),detail:String(error?.detail||''),missing:error?.code==='ENOENT',signedOut:this.signedOut(error)};this.state='idle';this.changed();return false;}
  }
  /** Choose a value of one of the agent's own options (model, reasoning level). */
  async setConfig(id,value){
@@ -124,9 +124,11 @@ export class AgentChat{
  failure(error){
   const message=String(error?.message||error);
   if(error?.code==='ENOENT')return this.agent.name+' is not installed: '+this.agent.install;
-  if(/auth/i.test(message)||error?.code===-32000)return message+' Sign in from a terminal with: '+this.agent.login;
+  if(this.signedOut(error))return message.replace(/[.\s]*$/,'')+'. Sign in from a terminal with: '+this.agent.login;
   return message;
  }
+ /** Whether the agent refused because nobody is signed in to it. */
+ signedOut(error){return error?.code!=='ENOENT'&&(/auth/i.test(String(error?.message||error))||error?.code===-32000);}
  /** Requests the agent makes of this client. Only permission is answered; the rest was never offered. */
  request(method,params){
   if(method==='session/request_permission')return new Promise(resolve=>{

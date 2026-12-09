@@ -308,14 +308,15 @@ export class AgentChatView extends ItemView{
  drawBanner(){
   const el=this.bannerEl,problem=this.chat.problem,key=problem?JSON.stringify(problem):'';
   if(this.bannerKey===key)return;this.bannerKey=key;el.empty();el.toggle(!!problem);if(!problem)return;
-  el.createDiv({text:problem.missing?this.agent.name+' 没有安装':this.agent.name+' 没有响应'});
-  if(!problem.missing)el.createEl('pre',{text:[problem.text,problem.detail.slice(-300)].filter(Boolean).join('\n')});
-  if(problem.missing&&this.agent.install){
-   el.createDiv({text:'在终端里安装它的 ACP 命令，然后重试：'});
-   const code=el.createDiv({cls:'rssd-chat-code'});code.createEl('code',{text:this.agent.install});
+  el.createDiv({text:this.agent.name+(problem.missing?' 没有安装':problem.signedOut?' 没有登录':' 没有响应')});
+  // What to run in a terminal, with a button to copy it; any other failure is shown as the agent said it.
+  const run=problem.missing?this.agent.install:problem.signedOut?this.agent.login:'';
+  if(run){
+   el.createDiv({text:problem.missing?'在终端里安装它的 ACP 命令，然后重试：':'在终端里登录，然后重试：'});
+   const code=el.createDiv({cls:'rssd-chat-code'});code.createEl('code',{text:run});
    const copy=code.createEl('button',{cls:'clickable-icon',attr:{'aria-label':'复制'}});setIcon(copy,'copy');
-   copy.addEventListener('click',()=>void navigator.clipboard.writeText(this.agent.install).then(()=>new Notice('已复制')));
-  }
+   copy.addEventListener('click',()=>void navigator.clipboard.writeText(run).then(()=>new Notice('已复制')));
+  }else el.createEl('pre',{text:[problem.text,problem.detail.slice(-300)].filter(Boolean).join('\n')});
   el.createEl('button',{text:'重试'}).addEventListener('click',()=>this.retry());
  }
  /** Look for the agents again (one may have been installed since) and start over. */
