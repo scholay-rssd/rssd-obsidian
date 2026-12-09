@@ -8,7 +8,7 @@ import {deviceLogin} from './device-login.mjs';
 import {SyncEngine} from './sync-engine.mjs';
 import {installTopicPool,poolSettingRows,isPoolVault,isCenterVault,POOL_DEFAULTS} from './pool-plugin.mjs';
 import {latestPublications,publicationOf} from './publications.mjs';
-import {POST_PLATFORMS,OUTPUT_DESTINATION,NOT_TAGGED,postTarget,manifestHash,queuePost,sendQueued,spacePostState,tagsById,editionTags,tagChips,tagReminder,tagChanges,tagName,tagIcon,postTag,postTagGroups,postHistory} from './external-posts.mjs';
+import {POST_PLATFORMS,OUTPUT_DESTINATION,NOT_TAGGED,postTarget,manifestHash,queuePost,sendQueued,spacePostState,tagsById,editionTags,tagChips,tagReminder,tagChanges,batchChosen,tagSwaps,tagName,tagIcon,postTag,postTagGroups,postHistory} from './external-posts.mjs';
 import {readCardIndex,cloudCardOf,cloudCardPagePath,layoutMediaIds} from './cloud-cards.mjs';
 import {rasterLayout,pictureToPng} from './cloud-card-raster.mjs';
 import {StagedSyncEngine} from './staged-sync-engine.mjs';
@@ -20,7 +20,7 @@ import {readerCatalog,filterCatalog,readerArticle,MEDIA_HOST} from './reader.mjs
 import {workLabel,labelText,tabTitle} from './titles.mjs';
 import {agoText,cardChips,cardStatus,cardAttention,shortDate,mediaName,noteFacts,lengthText,writerOf,writerLabel,isBrandLine} from './work-cards.mjs';
 import {internalNotes,hasOpenChecks,runHistory,rowNotes,anchorMatches} from './private-notes.mjs';
-import {emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,datePreset,NO_WRITER,CARD_VARIANTS,STAGE_LABELS} from './works-filter.mjs';
+import {emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,STATUS_LABELS,CHECK_HINT,WORK_TYPE_LABELS,TOPIC_STATE_LABELS,DATE_RANGES,SORTS} from './works-filter.mjs';
 import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
 import {SettingsLog,baselineBucket} from './settings-log.mjs';
 import {layoutMode,spaceFolderName,VaultLayout,prefixedVault,SPACES} from './vault-layout.mjs';
@@ -204,22 +204,43 @@ const TITLE_STYLE=`
 .rssd-works-row .rssd-works-section{flex:0 0 auto;margin-right:0}
 .rssd-works-type{display:inline-block;margin-right:5px;padding:0 4px;border:1px solid var(--background-modifier-border);border-radius:3px;color:var(--text-muted);font-size:var(--font-ui-smaller);font-weight:var(--font-normal);line-height:1.4;vertical-align:1px;white-space:nowrap}
 .rssd-works-row .rssd-works-type{flex:0 0 auto;margin-right:0}
-/* The filter panel floats under the filter button. */
-.rssd-filter-panel{position:fixed;z-index:var(--layer-menu);width:300px;max-height:min(70vh,560px);overflow-y:auto;padding:0 var(--size-4-3);border:1px solid var(--background-modifier-border);border-radius:var(--radius-m);background:var(--background-primary);box-shadow:var(--shadow-l);font-size:var(--font-ui-small)}
-.rssd-filter-group{padding:var(--size-4-2) 0;border-bottom:1px solid var(--background-modifier-border)}
-.rssd-filter-title{margin-bottom:var(--size-2-3);color:var(--text-muted);font-size:var(--font-ui-smaller);font-weight:var(--font-semibold)}
+/* The filter panel opens in place under the search box, so the list it narrows stays in view below it. */
+.rssd-filter-panel{margin-top:var(--size-4-1);max-height:min(46vh,440px);overflow-y:auto;padding:0 var(--size-4-2);border:1px solid var(--background-modifier-border);border-radius:var(--radius-m);background:var(--background-primary);font-size:var(--font-ui-small)}
+.rssd-filter-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:6px;padding:var(--size-2-3) 0;border-bottom:1px solid var(--background-modifier-border);background:var(--background-primary)}
+.rssd-filter-head-count{flex:1 1 auto;min-width:0;color:var(--text-normal);font-weight:var(--font-semibold)}
+.rssd-filter-panel .rssd-filter-head button{height:auto;padding:2px 10px;font-size:var(--font-ui-smaller)}
+.rssd-filter-group{padding:var(--size-4-2) 0;border-bottom:1px solid var(--background-modifier-border)}.rssd-filter-group:last-child{border-bottom:0}
+.rssd-filter-panel button.rssd-filter-title{display:flex;align-items:center;justify-content:flex-start;gap:4px;width:100%;height:auto;padding:0;border:0;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);font-weight:var(--font-semibold);cursor:pointer}
+.rssd-filter-group.is-open>.rssd-filter-title{margin-bottom:var(--size-2-3)}
+.rssd-filter-chevron{display:flex}.rssd-filter-chevron svg{width:12px;height:12px}
+.rssd-filter-title-chosen{min-width:14px;padding:0 4px;border-radius:7px;background:var(--interactive-accent);color:var(--text-on-accent);font-size:9px;font-weight:var(--font-normal);line-height:14px;text-align:center}
 .rssd-filter-segments{display:flex;border:1px solid var(--background-modifier-border);border-radius:var(--radius-s);overflow:hidden}
 .rssd-filter-panel button.rssd-filter-segment{flex:1 1 0;height:auto;padding:3px 6px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);cursor:pointer}
 .rssd-filter-panel button.rssd-filter-segment.is-active{background:var(--interactive-accent);color:var(--text-on-accent)}
+.rssd-filter-toggles{display:flex;flex-wrap:wrap;gap:4px}
+.rssd-filter-panel button.rssd-filter-toggle{height:auto;padding:1px 9px;border:1px solid var(--background-modifier-border);border-radius:999px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);cursor:pointer}
+.rssd-filter-panel button.rssd-filter-toggle.is-active{border-color:var(--interactive-accent);background:var(--interactive-accent);color:var(--text-on-accent)}
+.rssd-filter-panel button.rssd-filter-toggle:disabled{opacity:1;cursor:default}
 .rssd-filter-option{display:flex;align-items:center;gap:6px;padding:2px 0;cursor:pointer}.rssd-filter-option input{margin:0}
 .rssd-filter-option-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rssd-filter-option-count{color:var(--text-faint);font-variant-numeric:tabular-nums}.rssd-filter-option.is-empty{color:var(--text-faint)}
-.rssd-filter-dates{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center}.rssd-filter-dates input{width:100%;font-size:var(--font-ui-smaller)}
-.rssd-filter-presets{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.rssd-filter-panel button.rssd-filter-preset{height:auto;padding:1px 8px;font-size:var(--font-ui-smaller)}
-.rssd-filter-note{color:var(--text-faint);font-size:var(--font-ui-smaller)}
-.rssd-filter-foot{display:flex;align-items:center;justify-content:space-between;padding:var(--size-4-2) 0}
-.rssd-filter-panel .rssd-filter-foot button{height:auto;padding:2px 10px;font-size:var(--font-ui-smaller)}
+.rssd-filter-dates{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;margin-top:6px}.rssd-filter-dates input{width:100%;font-size:var(--font-ui-smaller)}
+.rssd-filter-subtitle{margin:6px 0 2px;color:var(--text-faint);font-size:var(--font-ui-smaller)}.rssd-filter-title+.rssd-filter-subtitle{margin-top:0}
+.rssd-filter-panel button.rssd-filter-without{flex:0 0 auto;height:auto;padding:0 6px;border:1px solid var(--background-modifier-border);border-radius:999px;background:none;box-shadow:none;color:var(--text-faint);font-size:10px;line-height:1.5;cursor:pointer}
+.rssd-filter-panel button.rssd-filter-without.is-active{border-color:var(--text-error);background:none;color:var(--text-error)}
+.rssd-filter-panel button.rssd-filter-batch{width:100%;height:auto;margin-top:8px;padding:3px 8px;font-size:var(--font-ui-smaller)}
+.rssd-tag-batch-row{display:flex;align-items:center;gap:8px;padding:3px 0}.rssd-tag-batch-row>span:nth-child(2){flex:1 1 auto;min-width:0}
+.rssd-tag-batch-row .rssd-filter-segments{flex:0 0 auto}.rssd-tag-batch button.rssd-filter-segment{flex:0 0 auto;height:auto;padding:2px 10px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);cursor:pointer}
+.rssd-tag-batch button.rssd-filter-segment.is-active{background:var(--interactive-accent);color:var(--text-on-accent)}
+.rssd-tag-batch-summary{margin:var(--size-4-3) 0;padding:var(--size-4-2);border-radius:var(--radius-s);background:var(--background-secondary);font-size:var(--font-ui-small)}.rssd-tag-batch-warning{color:var(--text-warning)}
+.rssd-works-tagged{cursor:pointer}.rssd-works-tagged:hover,.rssd-works-tagged.is-filtering{color:var(--interactive-accent)}
+.rssd-tag-picker-work{margin:0 0 var(--size-4-2);font-weight:var(--font-semibold)}
+.rssd-filter-note{margin-top:4px;color:var(--text-faint);font-size:var(--font-ui-smaller)}
+.rssd-filter-saved,.rssd-filter-save{display:flex;align-items:center;gap:4px;margin-bottom:4px}
+.rssd-filter-panel button.rssd-filter-saved-name{flex:1 1 auto;min-width:0;height:auto;padding:2px 8px;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-ui-smaller)}
+.rssd-filter-save input{flex:1 1 auto;min-width:0;font-size:var(--font-ui-smaller)}.rssd-filter-panel .rssd-filter-save button{flex:0 0 auto;height:auto;padding:2px 10px;font-size:var(--font-ui-smaller)}
+/* Which language's works are listed: shown only in a vault that has English works. */
+.rssd-works-locale{flex:0 0 auto;min-width:24px;justify-content:center;font-size:var(--font-ui-smaller);font-weight:var(--font-semibold)}
 .rssd-works-list{flex:1 1 auto;padding:var(--size-2-2) var(--size-2-2) var(--size-4-2)}
 .rssd-works-row{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:var(--radius-s);font-size:var(--font-ui-small);cursor:pointer;min-width:0}
 .rssd-works-row:hover{background:var(--background-modifier-hover)}
@@ -351,6 +372,9 @@ class TagPickerModal extends Modal{
   const {contentEl}=this,plugin=this.plugin,target=plugin.postTarget(this.file);
   contentEl.addClass('rssd-tag-picker');
   contentEl.createEl('h3',{text:'外发标签'});
+  // Opened from the Works list as well, where the work is not the one in the editor: say which it is.
+  const workTitle=String(this.app.metadataCache.getFileCache(this.file)?.frontmatter?.title||this.file.basename);
+  contentEl.createEl('p',{cls:'rssd-tag-picker-work',text:workTitle});
   contentEl.createEl('p',{text:'勾上现在属实的标签（第 '+target.revision+' 版），去掉不再属实的。标签的意思就是它的字面意思；平台只决定图标。'});
   const current=plugin.tagsOfFile(this.file),chosen=new Set(Object.keys(current));
   let url='';
@@ -399,6 +423,56 @@ class TagPickerModal extends Modal{
   new Setting(contentEl).addButton(b=>b.setButtonText('取消').onClick(()=>this.close())).addButton(b=>b.setButtonText('保存').setCta().onClick(()=>void submit()));
   // Read the list again, so a tag a colleague made a minute ago is there.
   void plugin.refreshPostTags(target.workspaceId).then(changed=>{if(changed&&this.contentEl.isConnected)draw();});
+ }
+ onClose(){this.contentEl.empty();}
+}
+
+// Tags for several works at once: the works the Works list shows now. Each tag is left alone, put on or taken off;
+// a work that already matches is not touched, and one the Center does not have yet is skipped. Nothing is sent until
+// the button is pressed, and the summary says how many works it will change.
+// How many records a change to several works queues before it sends them (the queue keeps QUEUE_LIMIT).
+const TAG_BATCH=40;
+class TagBatchModal extends Modal{
+ constructor(app,plugin,files,{narrowed=true,done=()=>{}}={}){super(app);this.plugin=plugin;this.files=files;this.narrowed=narrowed;this.done=done;}
+ onOpen(){
+  const {contentEl}=this,plugin=this.plugin,files=this.files;
+  contentEl.addClass('rssd-tag-batch');
+  contentEl.createEl('h3',{text:'批量挂外发标签'});
+  contentEl.createEl('p',{text:'对作品列表现在列出的 '+files.length+' 篇生效。每个标签选“挂上”或“去掉”，不选就不动。'});
+  if(!this.narrowed)contentEl.createEl('p',{cls:'rssd-tag-batch-warning',text:'现在没有任何筛选：这是这种语言的全部作品。'});
+  const byId=plugin.allPostTags(),choice=new Map(),list=contentEl.createDiv(),summary=contentEl.createDiv({cls:'rssd-tag-batch-summary'});
+  const plan=()=>({add:[...choice].filter(([,v])=>v==='add').map(([id])=>id),remove:[...choice].filter(([,v])=>v==='remove').map(([id])=>id)});
+  let run;
+  const say=()=>{
+   const {add,remove}=plan(),names=ids=>ids.map(id=>'“'+tagName(byId[id])+'”').join('、');
+   summary.empty();
+   if(!add.length&&!remove.length){summary.setText('还没有选标签。');run?.setDisabled(true);return;}
+   const count=plugin.countTagChanges(files,{add,remove});
+   summary.createDiv({text:[add.length?'挂上 '+names(add):'',remove.length?'去掉 '+names(remove):''].filter(Boolean).join('；')+'。'});
+   summary.createDiv({text:count.changed+' 篇会有变化'+(count.untouched?'，'+count.untouched+' 篇已经是这样':'')+(count.skipped?'，'+count.skipped+' 篇还没存到 Center，会跳过':'')+'。'});
+   run?.setDisabled(!count.changed);run?.setButtonText(count.changed?'给 '+count.changed+' 篇执行':'执行');
+  };
+  for(const group of postTagGroups(Object.values(byId))){
+   list.createEl('h4',{text:group.group||'未分组'});
+   for(const tag of group.tags){
+    const row=list.createDiv({cls:'rssd-tag-batch-row'});setIcon(row.createSpan({cls:'rssd-tag-icon'}),tagIcon(tag));row.createSpan({text:tag.text});
+    const seg=row.createDiv({cls:'rssd-filter-segments'}),buttons={};
+    for(const [id,label] of [['add','挂上'],['remove','去掉']]){
+     const b=buttons[id]=seg.createEl('button',{cls:'rssd-filter-segment',text:label});b.setAttribute('aria-pressed','false');
+     b.addEventListener('click',()=>{const on=choice.get(tag.id)===id;if(on)choice.delete(tag.id);else choice.set(tag.id,id);for(const [key,el] of Object.entries(buttons)){const active=choice.get(tag.id)===key;el.toggleClass('is-active',active);el.setAttribute('aria-pressed',String(active));}say();});
+    }
+   }
+  }
+  new Setting(contentEl).addButton(b=>b.setButtonText('取消').onClick(()=>this.close())).addButton(b=>{run=b;b.setButtonText('执行').setCta().onClick(async()=>{
+   b.setDisabled(true);
+   try{
+    const result=await plugin.setPostTagsOfMany(files,plan(),(at,of)=>summary.setText('正在处理 '+at+' / '+of+'…'));
+    const told=result.refused?'还有 '+result.waiting+' 条外发记录没发到 Center。先联网把它们发完，再批量挂标签。':
+     '已改 '+result.changed+' 篇'+(result.skipped?'，跳过 '+result.skipped+' 篇':'')+(result.stopped?'；Center 连不上，后面的 '+result.left+' 篇没有动':'')+(result.waiting?'；'+result.waiting+' 条记录还在等待发到 Center':'')+'。';
+    new Notice(told,result.stopped||result.refused?12000:6000);this.done();this.close();
+   }catch(error){new Notice('没有完成：'+(error?.message||error),10000);b.setDisabled(false);}
+  });});
+  say();
  }
  onClose(){this.contentEl.empty();}
 }
@@ -1013,6 +1087,41 @@ export default class RssdPlugin extends Plugin{
   await this.flushExternalPosts();
   return values.length;
  }
+ /** What a change to several works would do, without doing it: {changed, untouched, skipped} works. */
+ countTagChanges(files,plan){
+  const out={changed:0,untouched:0,skipped:0};
+  for(const file of files){
+   const target=this.postTarget(file);if(!target){out.skipped++;continue;}
+   const now=this.tagsOfFile(file),change=tagChanges(now,batchChosen(now,plan),this.postTagsById(target.workspaceId));
+   out[change.add.length||change.remove.length?'changed':'untouched']++;
+  }
+  return out;
+ }
+ /**
+  * Put tags on and take tags off several works: `add` and `remove` are tag IDs. Records go to the Center a few
+  * works at a time, so the queue (which keeps a limited number) never holds more than one batch; when the Center
+  * stops taking them the rest of the works are left alone. It does not start while older records still wait.
+  * Returns {changed, untouched, skipped, left, waiting, stopped, refused}.
+  */
+ async setPostTagsOfMany(files,plan,progress=()=>{}){
+  const out={changed:0,untouched:0,skipped:0,left:0,waiting:0,stopped:false,refused:false},queue=()=>this.settings.externalPostQueue?.length||0;
+  const flush=async()=>{await this.saveSettings().catch(()=>{});await this.flushExternalPosts();return !queue();};
+  if(queue()&&!await flush()){out.refused=true;out.waiting=queue();return out;}
+  let pending=0;
+  for(const [index,file] of files.entries()){
+   progress(index,files.length);
+   const target=this.postTarget(file);if(!target){out.skipped++;continue;}
+   const now=this.tagsOfFile(file),change=tagChanges(now,batchChosen(now,plan),this.postTagsById(target.workspaceId));
+   const values=[...change.add.map(tagId=>({kind:'tagged',tagId})),...change.remove.map(tagId=>({kind:'untagged',tagId}))];
+   if(!values.length){out.untouched++;continue;}
+   for(const value of values)queuePost(this.settings,{...target,requestKey:crypto.randomUUID(),...value});
+   out.changed++;pending+=values.length;
+   if(pending>=TAG_BATCH){pending=0;if(!await flush()){out.stopped=true;out.left=files.length-index-1;break;}}
+  }
+  if(pending)await flush();
+  out.waiting=queue();this.redrawWorks();
+  return out;
+ }
  /** Add a tag to the shared list (needs the Center). Returns the tag, which may be one already in use with these words. */
  async createPostTag(space,{text,group,platform}){
   const tag=postTag(await this.client().createExternalPostTag({text,group:group||undefined,platform:platform||undefined,requestKey:crypto.randomUUID()}));
@@ -1049,7 +1158,7 @@ export default class RssdPlugin extends Plugin{
  /** Open the tag picker of a work. */
  tagWork(file){
   if(Platform.isMobile){new Notice('RSSD is read-only on mobile');return;}
-  if(!this.postTarget(file)){new Notice('Save this work to the Center first: only a work the Center has can carry external-post tags.',8000);return;}
+  if(!this.postTarget(file)){new Notice('先把这篇保存到 Center：Center 里有的作品才能挂外发标签。',8000);return;}
   new TagPickerModal(this.app,this,file).open();
  }
  /**
@@ -1922,82 +2031,142 @@ class RssdSettings extends PluginSettingTab{
 }
 
 // The Works list: every work of the space in the left sidebar, newest first, as cards or one line per work, with
-// its section as a label, one language at a time. The filter panel narrows it by status, section, writer and
-// date. Read from the vault (writers from the Center, kept on this device), so it is instant and works offline;
+// its section as a label, one language at a time. The filter panel narrows it by stage, status, section, date,
+// type and writer, and chooses the order. Read from the vault (writers from the Center, kept on this device), so it is instant and works offline;
 // "edited" means changed since the last sync with the Center.
 /**
- * The Works list's filter panel, floating under the filter button. Every change applies at once and is kept on
- * this device; the count beside each option is how many works it would list with the other choices kept. Closes
- * on Escape, on a click outside it, or with the filter button.
+ * The Works list's filter panel, opened in place under the search box so the list it narrows stays in view below.
+ * Every change applies at once and is kept on this device; the count beside each option is how many works it would
+ * list with the other choices kept, and an option that would list nothing is left out unless it is chosen. The head
+ * stays in view with the number of works listed. Groups fold, and which are open is kept on this device. Closes
+ * with the filter button, the head's close button, or Escape.
  */
+const FILTER_GROUPS_OPEN={stages:true,status:true,spaces:true,sections:true,dates:true};
+const onPress=(el,run)=>{el.addEventListener('click',run);el.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();run();}});};
 class WorksFilterPanel{
- constructor(view,anchor){
+ constructor(view,anchor,host){
   this.view=view;this.anchor=anchor;
-  this.el=document.body.createDiv({cls:'rssd-filter-panel',attr:{role:'dialog','aria-label':'Filter the works'}});
-  this.onPointer=event=>{if(!this.el.contains(event.target)&&!this.anchor.contains(event.target))this.close();};
-  this.onKey=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.close();this.anchor.focus();}};
-  document.addEventListener('pointerdown',this.onPointer,true);document.addEventListener('keydown',this.onKey,true);
-  this.place();this.draw();
+  this.el=host.createDiv({cls:'rssd-filter-panel',attr:{role:'region','aria-label':'筛选作品'}});
+  this.el.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.close();this.anchor.focus();}});
  }
- place(){
-  const box=this.anchor.getBoundingClientRect(),width=300;
-  this.el.style.left=Math.max(8,Math.min(box.right-width,window.innerWidth-width-8))+'px';this.el.style.top=(box.bottom+6)+'px';
- }
- close(){
-  document.removeEventListener('pointerdown',this.onPointer,true);document.removeEventListener('keydown',this.onKey,true);
-  this.el.remove();if(this.view.panel===this)this.view.panel=null;this.anchor.setAttribute('aria-expanded','false');
- }
+ close(){this.el.remove();if(this.view.panel===this)this.view.panel=null;this.anchor.setAttribute('aria-expanded','false');}
  draw(){
   const el=this.el,focused=el.contains(document.activeElement)?document.activeElement:null;
-  // A date being typed is not interrupted by the list redrawing underneath.
-  if(focused?.type==='date')return;
-  const view=this.view,f=view.filterState,c=view.counts,names=view.names||new Map(),scroll=el.scrollTop,set=next=>view.setFilter(next);
+  // A date or a name being typed is not interrupted by the list redrawing underneath.
+  if(focused&&['date','text'].includes(focused.type))return;
+  const view=this.view,f=view.filterState,dated=withDates(f),c=view.counts,names=view.names||new Map(),scroll=el.scrollTop,set=next=>view.setFilter(next);
   el.empty();
-  const group=title=>{const g=el.createDiv({cls:'rssd-filter-group'});g.createDiv({cls:'rssd-filter-title',text:title});return g;};
-  const segments=(parent,key,items,current,pick)=>{
-   const row=parent.createDiv({cls:'rssd-filter-segments'});
-   for(const [id,label,count] of items){const b=row.createEl('button',{cls:'rssd-filter-segment'+(current===id?' is-active':''),text:label+' '+count});b.dataset.key=key+':'+id;b.setAttribute('aria-pressed',String(current===id));b.addEventListener('click',()=>pick(id));}
+  const head=el.createDiv({cls:'rssd-filter-head'});
+  head.createSpan({cls:'rssd-filter-head-count',text:'列出 '+c.dates+' 篇'});
+  const reset=head.createEl('button',{text:'重置'});reset.dataset.key='reset';reset.disabled=!narrowedBy(f);reset.addEventListener('click',()=>set(emptyFilter(view.filterState.locale)));
+  const shut=head.createDiv({cls:'clickable-icon',attr:{role:'button',tabindex:'0','aria-label':'收起筛选'}});setIcon(shut,'x');onPress(shut,()=>{this.close();this.anchor.focus();});
+  // A folded group still says how many of its values are chosen. Returns the group to fill, or null when folded.
+  const group=(id,title,chosen=0,fallback=FILTER_GROUPS_OPEN[id]===true)=>{
+   const open=view.groupOpen(id,fallback),g=el.createDiv({cls:'rssd-filter-group'+(open?' is-open':'')}),t=g.createEl('button',{cls:'rssd-filter-title'});
+   setIcon(t.createSpan({cls:'rssd-filter-chevron'}),open?'chevron-down':'chevron-right');t.createSpan({text:title});
+   if(chosen)t.createSpan({cls:'rssd-filter-title-chosen',text:String(chosen)});
+   t.dataset.key='group:'+id;t.setAttribute('aria-expanded',String(open));t.addEventListener('click',()=>{view.setGroupOpen(id,!open);this.draw();});
+   return open?g:null;
   };
-  const options=(parent,facet,entries)=>{
-   for(const {value,name,count} of entries){
+  const note=(parent,text)=>{if(parent&&text)parent.createDiv({cls:'rssd-filter-note',text});};
+  const segments=(parent,key,items,current,pick)=>{
+   if(!parent)return;
+   const row=parent.createDiv({cls:'rssd-filter-segments'});
+   for(const [id,label,count,hint] of items){const b=row.createEl('button',{cls:'rssd-filter-segment'+(current===id?' is-active':''),text:count===undefined?label:label+' '+count});b.dataset.key=key+':'+id;b.setAttribute('aria-pressed',String(current===id));if(hint)b.setAttribute('aria-label',label+'：'+hint);b.addEventListener('click',()=>pick(id));}
+  };
+  const toggles=(parent,key,items,pick)=>{
+   if(!parent)return;
+   const row=parent.createDiv({cls:'rssd-filter-toggles'});
+   for(const {id,label,on,locked} of items){const b=row.createEl('button',{cls:'rssd-filter-toggle'+(on?' is-active':''),text:label});b.dataset.key=key+':'+id;b.setAttribute('aria-pressed',String(on));if(locked){b.disabled=true;b.setAttribute('aria-label',label+'（至少保留一项）');}b.addEventListener('click',()=>pick(id,on));}
+  };
+  const options=(parent,facet,entries,every=false)=>{
+   if(!parent)return;
+   const listed=entries.filter(({value,count})=>every||count||f[facet].includes(value));
+   if(!listed.length)note(parent,'现在的筛选下没有可选的项。');
+   for(const {value,name,count,without} of listed){
     const row=parent.createEl('label',{cls:'rssd-filter-option'+(count?'':' is-empty')}),box=row.createEl('input',{type:'checkbox'});
     box.checked=f[facet].includes(value);box.dataset.key=facet+':'+value;box.addEventListener('change',()=>set(toggled(view.filterState,facet,value)));
-    row.createSpan({cls:'rssd-filter-option-name',text:name});row.createSpan({cls:'rssd-filter-option-count',text:String(count)});
+    row.createSpan({cls:'rssd-filter-option-name',text:name});
+    // A facet with an opposite (tags): a second control leaves out the works that carry this value.
+    if(without){const off=f[without].includes(value),b=row.createEl('button',{cls:'rssd-filter-without'+(off?' is-active':''),text:'不含'});b.dataset.key=without+':'+value;b.setAttribute('aria-pressed',String(off));b.setAttribute('aria-label',off?'现在不列出挂着“'+name+'”的作品，点一下取消':'不列出挂着“'+name+'”的作品');b.addEventListener('click',event=>{event.preventDefault();set(toggled(view.filterState,without,value));});}
+    row.createSpan({cls:'rssd-filter-option-count',text:String(count)});
    }
   };
-  // From idea to website: topics (the demand pool) only where the vault has them.
-  options(group('阶段'),'stages',(view.plugin.topicPool?.enabled()?['topic','draft','published']:['draft','published']).map(value=>({value,name:STAGE_LABELS[value],count:c.stages[value]||0})));
-  segments(group('Show'),'status',[['all','All',c.status.all],['edited','Edited',c.status.edited],['check','To check',c.status.check]],f.status,id=>set({...view.filterState,status:id}));
-  if(c.locale.en)segments(group('Language'),'locale',[['zh-CN','中文',c.locale['zh-CN']],['en','English',c.locale.en]],f.locale,id=>set({...view.filterState,locale:id}));
-  // External-post tags in the list's order, then "none"; a tag chosen before but no longer listed stays choosable.
-  const tags=view.plugin.allPostTags(),tagIds=[...postTagGroups(Object.values(tags),{all:true}).flatMap(g=>g.tags.map(tag=>tag.id)).filter(id=>c.postTags.get(id)||f.postTags.includes(id)||!tags[id].retiredAt),...f.postTags.filter(id=>id!==NOT_TAGGED&&!tags[id])];
-  if(tagIds.length||f.postTags.length)options(group('外发标签'),'postTags',[...tagIds.map(value=>({value,name:tagName(tags[value]),count:c.postTags.get(value)||0})),{value:NOT_TAGGED,name:'没有外发标签',count:c.postTags.get(NOT_TAGGED)||0}]);
-  options(group('卡片版本'),'cardVariants',Object.entries(CARD_VARIANTS).map(([value,name])=>({value,name,count:c.cardVariants.get(value)||0})));
+  // Filters kept by name, to use again; the language on screen stays as it is.
+  const saved=view.savedFilters,keep=group('saved','常用筛选',0,saved.length>0);
+  if(keep){
+   for(const [index,item] of saved.entries()){
+    const row=keep.createDiv({cls:'rssd-filter-saved'}),use=row.createEl('button',{cls:'rssd-filter-saved-name',text:item.name});
+    use.dataset.key='saved:'+index;use.addEventListener('click',()=>set({...item.filter,locale:view.filterState.locale}));
+    const drop=row.createDiv({cls:'clickable-icon',attr:{role:'button',tabindex:'0','aria-label':'删除“'+item.name+'”'}});setIcon(drop,'x');onPress(drop,()=>{view.saveFilters(saved.filter((_,at)=>at!==index));this.draw();});
+   }
+   if(narrowedBy(f)){
+    const row=keep.createDiv({cls:'rssd-filter-save'}),name=row.createEl('input',{type:'text',attr:{placeholder:'给现在的筛选起个名字',maxlength:'24'}}),save=row.createEl('button',{text:'保存'});
+    const store=()=>{const text=name.value.trim();if(!text)return;name.blur();view.saveFilters([...saved.filter(item=>item.name!==text),{name:text,filter:view.filterState}]);this.draw();};
+    save.addEventListener('click',store);name.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();store();}});
+   }else if(!saved.length)note(keep,'先选好筛选条件，再在这里存成常用筛选。');
+  }
+  // From idea to website: topics (the demand pool) only where the vault has them. One stage always stays on.
+  const topics=!!view.plugin.topicPool?.enabled();
+  toggles(group('stages','阶段'),'stages',(topics?['topic','draft','published']:['draft','published']).map(id=>({id,label:STAGE_LABELS[id]+' '+(c.stages[id]||0),on:f.stages.includes(id),locked:f.stages.length===1&&f.stages[0]===id})),id=>set(toggled(view.filterState,'stages',id)));
+  const status=group('status','状态',f.status!=='all'?1:0);
+  segments(status,'status',[['all',STATUS_LABELS.all,c.status.all],['edited',STATUS_LABELS.edited,c.status.edited],['check',STATUS_LABELS.check,c.status.check,CHECK_HINT]],f.status,id=>set({...view.filterState,status:id}));
+  if(view.filling)note(status,'正在核对哪些作品有改动，数字还会变。');
+  // A vault of several spaces can be narrowed to some of them; with one space there is nothing to choose. Every
+  // space stays listed, so the way to another one is always there.
+  const spaceIds=[...new Set([...view.plugin.syncSpaces(),...c.spaces.keys(),...f.spaces])].filter(Boolean);
+  if(spaceIds.length>1||f.spaces.length)options(group('spaces','空间',f.spaces.length),'spaces',spaceIds.map(id=>({value:id,name:view.spaceName(id),count:c.spaces.get(id)||0})),true);
   // Sections in the site's order, then any the site does not name.
-  // A vault of several spaces can be narrowed to some of them; with one space there is nothing to choose.
-  const spaceIds=[...new Set([...c.spaces.keys(),...f.spaces])].filter(Boolean);
-  if(spaceIds.length>1||f.spaces.length)options(group('Space'),'spaces',spaceIds.map(id=>({value:id,name:view.spaceName(id),count:c.spaces.get(id)||0})));
-  const sectionIds=[...new Set([...names.keys(),...c.sections.keys(),...f.sections])].filter(id=>!f.spaces.length||!names.get(id)?.space||f.spaces.includes(names.get(id).space));
-  // With several spaces listed, each section says whose it is, since two sites may use the same name.
-  const ofSpace=id=>spaceIds.length>1?' · '+view.spaceName(names.get(id)?.space||String(id).split('/')[0]):'';
-  options(group('Section'),'sections',sectionIds.map(id=>({value:id,name:(view.sectionName(id)||'No section')+ofSpace(id),count:c.sections.get(id)||0})));
-  // Agents and models, most works first; works whose writer is not recorded last.
-  for(const [facet,title] of [['agents','Agent'],['models','Model'],['machines','Machine']]){
-   const box=group(title),count=c[facet],values=[...new Set([...count.keys(),...f[facet]])].filter(v=>v!==NO_WRITER).sort((a,b)=>(count.get(b)||0)-(count.get(a)||0)||a.localeCompare(b));
-   options(box,facet,[...values.map(v=>({value:v,name:v,count:count.get(v)||0})),{value:NO_WRITER,name:'Not recorded',count:count.get(NO_WRITER)||0}]);
-   if(view.fetchingWriters)box.createDiv({cls:'rssd-filter-note',text:'Still reading writers from the Center…'});
+  // A vault of several spaces has dozens of sections between them: they are offered for the chosen spaces only.
+  const several=spaceIds.length>1,spaceOf=id=>names.get(id)?.space||(several?String(id).split('/')[0]:'');
+  const sectionIds=[...new Set([...names.keys(),...c.sections.keys(),...f.sections])].filter(id=>!several||f.sections.includes(id)||f.spaces.includes(spaceOf(id)));
+  // With several spaces chosen, each section says whose it is, since two sites may use the same name.
+  const ofSpace=id=>several&&f.spaces.length!==1?' · '+view.spaceName(spaceOf(id)):'';
+  const sections=group('sections','栏目',f.sections.length);
+  if(several&&!f.spaces.length&&sections){if(f.sections.length)options(sections,'sections',sectionIds.map(id=>({value:id,name:(view.sectionName(id)||'没有栏目')+ofSpace(id),count:c.sections.get(id)||0})));note(sections,'这个仓库有 '+spaceIds.length+' 个空间。先在“空间”里选一个，这里再列出它的栏目。');}
+  else options(sections,'sections',sectionIds.map(id=>({value:id,name:(view.sectionName(id)||'没有栏目')+ofSpace(id),count:c.sections.get(id)||0})));
+  const dates=group('dates','日期',f.range||f.from||f.to?1:0);
+  if(dates){
+   toggles(dates,'range',Object.entries(DATE_RANGES).map(([id,label])=>({id,label,on:f.range===id})),(id,on)=>set(withDateChoice(view.filterState,on?{}:{range:id})));
+   const grid=dates.createDiv({cls:'rssd-filter-dates'});
+   for(const [key,label] of [['from','从'],['to','到']]){
+    grid.createSpan({text:label});const input=grid.createEl('input',{type:'date'});input.value=dated[key];input.dataset.key='date:'+key;
+    // Typing a date replaces a named range with the dates it stood for, changed by this one.
+    input.addEventListener('change',()=>{const now=withDates(view.filterState);set(withDateChoice(view.filterState,{from:now.from,to:now.to,[key]:input.value}));});
+    input.addEventListener('blur',()=>window.setTimeout(()=>{if(view.panel===this)this.draw();},0));
+   }
   }
-  const dates=group('Date'),grid=dates.createDiv({cls:'rssd-filter-dates'});
-  for(const [key,label] of [['from','From'],['to','To']]){
-   grid.createSpan({text:label});const input=grid.createEl('input',{type:'date'});input.value=f[key];input.dataset.key='date:'+key;
-   input.addEventListener('change',()=>set({...view.filterState,[key]:input.value}));
+  options(group('types','类型',f.types.length),'types',Object.entries(WORK_TYPE_LABELS).map(([value,name])=>({value,name,count:c.types.get(value)||0})));
+  // Topic states narrow the topics only, so they are offered while topics are listed.
+  if(topics&&f.stages.includes('topic')||f.topicStates.length)options(group('topicStates','选题状态',f.topicStates.length),'topicStates',Object.entries(TOPIC_STATE_LABELS).map(([value,name])=>({value,name,count:c.topicStates.get(value)||0})));
+  // External-post tags under their groups, as the picker shows them, then "none". A tag is named by its own words;
+  // the platform is added when the group does not already say it. A tag chosen before but no longer listed stays.
+  const tags=view.plugin.allPostTags(),tagBox=group('postTags','外发标签',f.postTags.length+f.withoutTags.length);
+  if(tagBox){
+   const count=id=>c.postTags.get(id)||0;let any=false;
+   for(const g of postTagGroups(Object.values(tags),{all:true})){
+    const entries=g.tags.filter(tag=>count(tag.id)||f.postTags.includes(tag.id)||f.withoutTags.includes(tag.id)).map(tag=>{const platform=POST_PLATFORMS[tag.platform]?.label;return {value:tag.id,name:tag.text+(platform&&platform!==g.group?' · '+platform:''),count:count(tag.id),without:'withoutTags'};});
+    if(!entries.length)continue;any=true;
+    tagBox.createDiv({cls:'rssd-filter-subtitle',text:g.retired?'已停用':g.group||'未分组'});options(tagBox,'postTags',entries,true);
+   }
+   const gone=[...f.postTags,...f.withoutTags].filter(id=>id!==NOT_TAGGED&&!tags[id]);
+   if(gone.length){any=true;options(tagBox,'postTags',gone.map(value=>({value,name:'已删除的标签',count:count(value),without:'withoutTags'})),true);}
+   if(any)tagBox.createDiv({cls:'rssd-filter-subtitle',text:'其他'});
+   options(tagBox,'postTags',[{value:NOT_TAGGED,name:'没有外发标签',count:count(NOT_TAGGED)}],true);
+   // Where tags come from, for someone who has not put one on yet.
+   // Tags go on several works at once from here: the works listed now, in the language on screen.
+   if(!Platform.isMobile&&Object.keys(tags).length){const many=tagBox.createEl('button',{cls:'rssd-filter-batch',text:'给列出的 '+view.listedWorks().length+' 篇批量挂标签…'});many.dataset.key='batch';many.disabled=!view.listedWorks().length;many.addEventListener('click',()=>view.tagListed());}
+   if(!any)note(tagBox,(Object.keys(tags).length?'现在列出的作品都还没挂标签。':'标签清单还是空的。')+'在作品上点右键，选“外发标签…”，可以挂上已有的标签，也可以新建。挂上以后，点卡片上的标签就能按它筛选。');
   }
-  const presets=dates.createDiv({cls:'rssd-filter-presets'});
-  for(const [id,label] of [['7d','Last 7 days'],['30d','Last 30 days'],['month','This month']]){const b=presets.createEl('button',{cls:'rssd-filter-preset',text:label});b.dataset.key='preset:'+id;b.addEventListener('click',()=>set({...view.filterState,...datePreset(id)}));}
-  if(f.from||f.to){const b=presets.createEl('button',{cls:'rssd-filter-preset',text:'Any date'});b.dataset.key='preset:any';b.addEventListener('click',()=>set({...view.filterState,from:'',to:''}));}
-  const foot=el.createDiv({cls:'rssd-filter-foot'});
-  foot.createSpan({cls:'rssd-filter-note',text:c.dates+(c.dates===1?' work listed':' works listed')});
-  const reset=foot.createEl('button',{text:'Reset'});reset.dataset.key='reset';reset.disabled=!narrowedBy(f);reset.addEventListener('click',()=>set(emptyFilter(view.filterState.locale)));
+  options(group('cardVariants','卡片版本',f.cardVariants.length),'cardVariants',Object.entries(CARD_VARIANTS).map(([value,name])=>({value,name,count:c.cardVariants.get(value)||0})));
+  // Agents, models and machines by name, so an option keeps its place as the counts change; "not recorded" last.
+  const writerNote=view.writerNote();
+  for(const [facet,title] of [['agents','Agent'],['models','模型'],['machines','机器']]){
+   const box=group(facet,title,f[facet].length),count=c[facet],values=[...new Set([...count.keys(),...f[facet]])].filter(v=>v!==NO_WRITER).sort((a,b)=>a.localeCompare(b));
+   options(box,facet,[...values.map(v=>({value:v,name:v,count:count.get(v)||0})),{value:NO_WRITER,name:'没有记录',count:count.get(NO_WRITER)||0}]);
+   note(box,writerNote);
+  }
+  segments(group('sort','排序',view.sort!=='newest'?1:0),'sort',Object.entries(SORTS).map(([id,label])=>[id,label]),view.sort,id=>view.setSort(id));
   el.scrollTop=scroll;
   // Keyboard focus stays on the control that was used.
   const key=focused?.dataset?.key;if(key)el.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
@@ -2008,12 +2177,17 @@ const WORK_STATES={synced:'Synced',edited:'Edited since the last sync',saving:'S
 const WORKS_PAGE=60;
 // Where writers ({agent, model, machine}) are kept on this device. A new name makes every writer be read again after a fix.
 const WRITERS_KEY='rssd-writers-6';
-const FILTER_KEY='rssd-works-filter';
+const FILTER_KEY='rssd-works-filter',FILTER_GROUPS_KEY='rssd-works-filter-groups',FILTER_SAVED_KEY='rssd-works-filter-saved',SORT_KEY='rssd-works-sort';
 class WorksView extends ItemView{
  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.query='';this.limit=WORKS_PAGE;this.panel=null;this.states=new Map();this.topicEdits=new Map();
   // What is listed, kept on this device (see works-filter.mjs).
   this.filterState=(()=>{try{return normalizeFilter(this.app.loadLocalStorage?.(FILTER_KEY));}catch{return emptyFilter();}})();
-  this.facts=new Map();this.shown=new Map();this.timer=null;this.filling=false;this.fetchingWriters=false;this.machineAsked=new Set();
+  // Which filter groups are unfolded, the filters kept by name, and the list's order: all on this device.
+  const kept=key=>{try{return this.app.loadLocalStorage?.(key);}catch{return null;}};
+  this.groups=(value=>value&&typeof value==='object'?value:{})(kept(FILTER_GROUPS_KEY));
+  this.savedFilters=(value=>Array.isArray(value)?value.filter(item=>item&&typeof item.name==='string'&&item.name).map(item=>({name:item.name,filter:normalizeFilter(item.filter)})):[])(kept(FILTER_SAVED_KEY));
+  this.sort=(value=>Object.hasOwn(SORTS,value)?value:'newest')(kept(SORT_KEY));
+  this.facts=new Map();this.shown=new Map();this.timer=null;this.filling=false;this.fetchingWriters=false;this.writersStopped=false;this.unreadWriters=0;this.machineAsked=new Set();
   // Who wrote each edition, read from the Center once per version and kept on this device.
   this.writers=(()=>{try{const kept=this.app.loadLocalStorage?.(WRITERS_KEY);return kept&&typeof kept==='object'?kept:{};}catch{return {};}})();
   this.layout=this.app.loadLocalStorage?.('rssd-works-layout')==='list'?'list':'cards';}
@@ -2027,13 +2201,15 @@ class WorksView extends ItemView{
   const el=this.contentEl;el.empty();el.addClass('rssd-works');
   const top=el.createDiv({cls:'rssd-works-top'});
   const bar=top.createDiv({cls:'rssd-works-bar'});
-  const search=bar.createEl('input',{type:'search',cls:'rssd-works-search',attr:{placeholder:'Search titles and summaries'}});
+  const search=bar.createEl('input',{type:'search',cls:'rssd-works-search',attr:{placeholder:'搜索标题、摘要、作者、分类'}});
   search.addEventListener('input',()=>{this.query=search.value;this.render();});
   // The filter button opens the filter panel; it turns the accent colour and shows how many facets narrow the list.
-  this.filterButton=bar.createDiv({cls:'clickable-icon rssd-works-filter',attr:{role:'button',tabindex:'0','aria-haspopup':'dialog','aria-expanded':'false'}});setIcon(this.filterButton,'list-filter');
+  this.filterButton=bar.createDiv({cls:'clickable-icon rssd-works-filter',attr:{role:'button',tabindex:'0','aria-expanded':'false'}});setIcon(this.filterButton,'list-filter');
   this.filterBadge=this.filterButton.createSpan({cls:'rssd-works-filter-count'});
-  this.filterButton.addEventListener('click',()=>this.togglePanel());
-  this.filterButton.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();this.togglePanel();}});
+  onPress(this.filterButton,()=>this.togglePanel());
+  // Which language's works are listed is a choice of list, not a filter: its own button, in a vault with English works.
+  this.localeButton=bar.createDiv({cls:'clickable-icon rssd-works-locale',attr:{role:'button',tabindex:'0'}});
+  onPress(this.localeButton,()=>this.setFilter({...this.filterState,locale:this.filterState.locale==='en'?'zh-CN':'en'}));
   // Cards or one line per work; remembered on this device only.
   const layout=bar.createDiv({cls:'clickable-icon rssd-works-layout',attr:{role:'button',tabindex:'0'}});
   const showLayout=()=>{layout.empty();setIcon(layout,this.layout==='cards'?'list':'layout-list');layout.setAttribute('aria-label',this.layout==='cards'?'Show as a list':'Show as cards');};
@@ -2041,7 +2217,7 @@ class WorksView extends ItemView{
   layout.addEventListener('click',switchLayout);
   layout.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();switchLayout();}});
   showLayout();
-  this.active=top.createDiv({cls:'rssd-works-active'});
+  this.active=top.createDiv({cls:'rssd-works-active'});this.panelHost=top.createDiv();
   this.list=el.createDiv({cls:'rssd-works-list'});
   this.foot=el.createDiv({cls:'rssd-works-foot'});this.progress=this.foot.createDiv({cls:'rssd-works-progress'});this.footBody=this.foot.createDiv({cls:'rssd-works-foot-body'});
   const later=()=>{window.clearTimeout(this.timer);this.timer=window.setTimeout(()=>this.render(),300);};
@@ -2123,10 +2299,10 @@ class WorksView extends ItemView{
  /** Read who wrote each work from the Center's private writing record, one work at a time, the ones on screen
   * first. Read only; a lost connection stops the pass and the next drawing resumes it. */
  async fillWriters(works){
-  if(this.fetchingWriters||this.layout!=='cards'||!this.plugin.syncSpaces().length)return;
+  if(this.fetchingWriters||!this.wantsWriters()||!this.plugin.syncSpaces().length)return;
   let client;try{client=this.plugin.client();}catch{return;}
   if(typeof client.privateNotes!=='function')return;
-  this.fetchingWriters=true;let added=0,stopped=false;
+  this.fetchingWriters=true;this.writersStopped=false;let added=0,stopped=false;
   // Four reads at a time: each is a separate request, and one at a time takes minutes for a whole space.
   // A writer kept without a machine is asked again once per session: the Center may have learnt to name it since.
   const queue=[...new Set(works)].filter(work=>{const version=Number(work.version),known=this.writerFor(work);return Number.isSafeInteger(version)&&version>=1&&(known===undefined||known&&!known.machine&&!this.machineAsked.has(this.writerKey(work)));});
@@ -2142,12 +2318,26 @@ class WorksView extends ItemView{
    if(added%25===0)this.saveWriters();
   };
   try{
-   const lane=async()=>{while(queue.length&&!stopped&&this.layout==='cards')await read(queue.shift());};
+   const lane=async()=>{while(queue.length&&!stopped&&this.wantsWriters())await read(queue.shift());};
    await Promise.all([lane(),lane(),lane(),lane()]);
-  }finally{this.fetchingWriters=false;if(added)this.saveWriters();}
+  }finally{this.fetchingWriters=false;this.writersStopped=stopped;if(added)this.saveWriters();}
   // Writer filters and the panel's counts depend on the writers read in this pass.
-  if(added&&(this.filterState.agents.length||this.filterState.models.length||this.filterState.machines.length||this.panel))this.render();
+  if(added&&(this.filtersByWriter()||this.panel))this.render();else this.panel?.draw();
  }
+ filtersByWriter(){const f=this.filterState;return f.agents.length+f.models.length+f.machines.length>0;}
+ /** Writers show on cards and count in the filter panel; a plain list with no writer filter has no use for them. */
+ wantsWriters(){return this.layout==='cards'||!!this.panel||this.filtersByWriter();}
+ /** What the panel says under the writer groups while their counts are incomplete, or nothing. */
+ writerNote(){
+  const n=this.unreadWriters;
+  if(this.fetchingWriters)return '正在从 Center 读取写作者'+(n?'，还差 '+n+' 篇':'')+'，数字还会变。';
+  if(!n)return '';
+  return this.writersStopped?'连不上 Center，还有 '+n+' 篇没读到写作者；下次刷新列表时接着读。':'还有 '+n+' 篇没读到写作者。';
+ }
+ groupOpen(id,fallback=false){return typeof this.groups[id]==='boolean'?this.groups[id]:fallback;}
+ setGroupOpen(id,open){this.groups[id]=!!open;try{this.app.saveLocalStorage?.(FILTER_GROUPS_KEY,this.groups);}catch{}}
+ saveFilters(list){this.savedFilters=list.map(item=>({name:item.name,filter:normalizeFilter(item.filter)}));try{this.app.saveLocalStorage?.(FILTER_SAVED_KEY,this.savedFilters);}catch{}}
+ setSort(id){this.sort=Object.hasOwn(SORTS,id)?id:'newest';this.limit=WORKS_PAGE;try{this.app.saveLocalStorage?.(SORT_KEY,this.sort);}catch{}this.render();}
  saveWriters(){try{this.app.saveLocalStorage?.(WRITERS_KEY,this.writers);}catch{}}
  /** Section names by the key works carry: the section ID, or space/section in a vault of several spaces. */
  sectionNames(){
@@ -2164,13 +2354,19 @@ class WorksView extends ItemView{
   try{this.draw();}catch(error){console.error('RSSD works',error);this.list.empty();this.list.createDiv({cls:'rssd-works-empty',text:'Could not list the works: '+(error?.message||error)});}
  }
  draw(){
-  const every=this.works(),f=this.filterState;
-  if(f.locale==='en'&&!every.some(work=>work.locale==='en'))f.locale='zh-CN';
+  const every=this.works(),english=every.some(work=>work.locale==='en');let f=this.filterState;
+  if(f.locale==='en'&&!english)f.locale='zh-CN';
+  // A stage kept from a vault with topics lists nothing in one without.
+  if(f.stages.includes('topic')&&!this.plugin.topicPool?.enabled())f=this.filterState=normalizeFilter({...f,stages:f.stages.filter(id=>id!=='topic')});
+  this.localeButton.toggle(english);this.localeButton.setText(f.locale==='en'?'EN':'中');this.localeButton.setAttribute('aria-label',f.locale==='en'?'正在列出英文作品，点一下换成中文':'正在列出中文作品，点一下换成英文');
   const context=work=>({state:this.states.get(work.file.path)?.state,writer:this.writerFor(work)});
-  this.names=this.sectionNames();this.counts=facetCounts(every,f,context,this.query);
+  // A named date range means its dates as of now.
+  const dated=withDates(f);
+  this.names=this.sectionNames();this.counts=facetCounts(every,dated,context,this.query);
   const inLanguage=every.filter(work=>(work.locale==='en'?'en':'zh-CN')===f.locale);
-  // One list, newest first by the work's own date, then by title; the section is a label on each work.
-  const shown=inLanguage.filter(work=>matches(work,f,{...context(work),query:this.query})).sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title));
+  this.unreadWriters=inLanguage.filter(work=>work.kind!=='topic'&&Number.isSafeInteger(Number(work.version))&&Number(work.version)>=1&&this.writerFor(work)===undefined).length;
+  // One list in the chosen order (newest first by the work's own date unless changed); the section is a label on each work.
+  const shown=this.matched=sorted(inLanguage.filter(work=>matches(work,dated,{...context(work),query:this.query})),this.sort);
   this.contentEl.toggleClass('is-english',f.locale==='en');this.pairs=this.editionIndex();
   this.markFilter();this.panel?.draw();
   this.list.empty();this.list.toggleClass('is-cards',this.layout==='cards');this.shown.clear();
@@ -2187,27 +2383,29 @@ class WorksView extends ItemView{
  sectionName(id){return this.names?.get(id)?.name||String(id||'').split('/').pop()||'';}
  /** Apply a new filter, keep it on this device, and list from the top again. */
  setFilter(next){
-  this.filterState=normalizeFilter(next);this.limit=WORKS_PAGE;
+  this.filterState=withinSpaces(normalizeFilter(next),id=>this.names?.get(id)?.space||(this.plugin.multiSpace()?String(id).split('/')[0]:''),this.filterState);this.limit=WORKS_PAGE;
   try{this.app.saveLocalStorage?.(FILTER_KEY,this.filterState);}catch{}
   this.render();
  }
  togglePanel(){
   if(this.panel){this.panel.close();return;}
-  this.panel=new WorksFilterPanel(this,this.filterButton);this.filterButton.setAttribute('aria-expanded','true');
+  this.panel=new WorksFilterPanel(this,this.filterButton,this.panelHost);this.filterButton.setAttribute('aria-expanded','true');
+  // Drawing fills the panel, and starts reading the writers its counts need.
+  this.render();
  }
  /** The filter button's badge and tooltip, and one removable chip per filter in force under the search box. */
  markFilter(){
   if(!this.filterButton)return;
   const f=this.filterState,n=narrowedBy(f);
   this.filterButton.toggleClass('is-active',n>0);this.filterBadge.setText(n?String(n):'');this.filterBadge.toggle(n>0);
-  this.filterButton.setAttribute('aria-label',n?'Filter: '+(this.counts?.dates??'')+' works listed':'Filter the works');
+  this.filterButton.setAttribute('aria-label',n?'筛选：列出 '+(this.counts?.dates??'')+' 篇':'筛选作品');
   this.active.empty();
   const postTags=this.plugin.allPostTags(),chips=activeChips(f,{sectionName:id=>this.sectionName(id),spaceName:id=>this.spaceName(id),tagName:id=>tagName(postTags[id])});
   for(const chip of chips){
    const tag=this.active.createEl('button',{cls:'rssd-works-tag'});tag.createSpan({text:chip.text});setIcon(tag.createSpan({cls:'rssd-works-tag-x'}),'x');
-   tag.setAttribute('aria-label','Remove this filter');tag.addEventListener('click',()=>this.setFilter(withoutChip(this.filterState,chip)));
+   tag.setAttribute('aria-label','去掉这项筛选');tag.addEventListener('click',()=>this.setFilter(withoutChip(this.filterState,chip)));
   }
-  if(chips.length>1){const clear=this.active.createEl('button',{cls:'rssd-works-clear',text:'Clear all'});clear.addEventListener('click',()=>this.setFilter(emptyFilter(f.locale)));}
+  if(chips.length>1){const clear=this.active.createEl('button',{cls:'rssd-works-clear',text:'全部清除'});clear.addEventListener('click',()=>this.setFilter(emptyFilter(f.locale)));}
  }
  item(group,work){this.shown.set(work.file.path,work);if(work.kind==='topic')return this.topicCard(group,work);return this.layout==='cards'?this.card(group,work):this.row(group,work);}
  /** A topic still to be written: a dashed card, a light bulb in the topic's state colour, priority, type, due or update. */
@@ -2266,13 +2464,19 @@ class WorksView extends ItemView{
   const other=work.locale==='en'?'zh-CN':'en',doc=this.pairs?.document(work);
   if(doc&&this.pairs.has(other,doc,work))mark('languages',other==='en'?'EN':'中',other==='en'?'有英文版':'有中文版');
   for(const item of cardAttention({...work,checks:writer?.checks}))mark(item.icon,'',item.title,item.tone);
-  for(const item of tagChips(work.postTags,this.plugin.postTagsById(work.space),Number(work.version)||0))mark(item.icon,item.text,item.title,item.tone);
+  // A tag on the card is also the way to list the works that carry it: a click turns that filter on or off.
+  for(const item of tagChips(work.postTags,this.plugin.postTagsById(work.space),Number(work.version)||0)){
+   const on=this.filterState.postTags.includes(item.tagId),chip=mark(item.icon,item.text,item.title+(on?'。点一下取消按它筛选':'。点一下只看挂着它的作品'),item.tone);
+   chip.addClass('rssd-works-tagged');chip.toggleClass('is-filtering',on);
+   chip.addEventListener('click',event=>{event.stopPropagation();this.setFilter(toggled(this.filterState,'postTags',item.tagId));});
+  }
   // Who wrote it, on which machine: always shown, so a missing record is visible too.
   const label=writerLabel(writer),line=card.createDiv({cls:'rssd-works-writer'+(label?'':' is-missing')});
   setIcon(line.createSpan({cls:'rssd-works-fact-icon'}),'bot');line.createSpan({text:writer===undefined?'…':label||'未记录'});
   line.setAttribute('aria-label',writer===undefined?'正在读取写作记录':label?'智能体与模型：'+label:'Center 没有这篇的写作记录');
   if(writer?.machine){const machine=line.createSpan({cls:'rssd-works-machine'});setIcon(machine.createSpan({cls:'rssd-works-fact-icon'}),'laptop');machine.createSpan({text:writer.machine});machine.setAttribute('aria-label','第一次保存它的设备：'+writer.machine);}
   card.addEventListener('click',()=>void this.openWork(work.file));
+  card.addEventListener('contextmenu',event=>this.workMenu(event,work));
   return card;
  }
  /**
@@ -2304,10 +2508,48 @@ class WorksView extends ItemView{
   row.createSpan({cls:'rssd-works-title',text:work.title});
   row.setAttribute('aria-label',[work.title,work.date,WORK_STATES[state]].filter(Boolean).join(' · '));
   row.addEventListener('click',()=>void this.openWork(work.file));
+  row.addEventListener('contextmenu',event=>this.workMenu(event,work));
   return row;
  }
  // Not named open(): that is Obsidian's own method for starting a view, and replacing it stops the view from ever opening.
  async openWork(file){await this.plugin.openWorkFile(file);this.mark();}
+ /**
+  * The menu of a work in the list, for its external-post tags without opening the work: swap a tag it carries for
+  * another of the same group, tick or untick any tag, open the picker (for a link or a new tag), or tag every work
+  * listed. Not on mobile, where the plug-in is read-only.
+  */
+ workMenu(event,work){
+  if(Platform.isMobile)return;
+  event.preventDefault();
+  const plugin=this.plugin,file=work.file,menu=new Menu(),target=plugin.postTarget(file);
+  if(target){
+   const now=plugin.tagsOfFile(file),byId=plugin.postTagsById(target.workspaceId),carried=Object.keys(now);
+   const apply=async chosen=>{try{if(await plugin.setPostTags(file,chosen))new Notice('外发标签已更新：'+work.title,4000);}catch(error){new Notice('没有保存：'+(error?.message||error),8000);}};
+   const swaps=tagSwaps(now,byId);
+   // Few enough to read at a glance; otherwise ticking below does the same in two steps.
+   if(swaps.length&&swaps.length<=6){
+    menu.addItem(item=>item.setTitle('换标签').setIsLabel(true));
+    for(const {from,to} of swaps)menu.addItem(item=>item.setTitle('“'+from.text+'”换成“'+to.text+'”').setIcon(tagIcon(to)).onClick(()=>void apply([...carried.filter(id=>id!==from.id),to.id])));
+    menu.addSeparator();
+   }
+   for(const group of postTagGroups(Object.values(byId).filter(tag=>!tag.retiredAt||now[tag.id]),{all:true})){
+    menu.addItem(item=>item.setTitle(group.retired?'已停用':group.group||'未分组').setIsLabel(true));
+    for(const tag of group.tags)menu.addItem(item=>item.setTitle(tag.text).setChecked(!!now[tag.id]).onClick(()=>void apply(now[tag.id]?carried.filter(id=>id!==tag.id):[...carried,tag.id])));
+   }
+   menu.addSeparator();
+  }
+  menu.addItem(item=>item.setTitle('外发标签（加链接、新建标签）…').setIcon('tags').onClick(()=>plugin.tagWork(file)));
+  const listed=this.listedWorks().length;
+  if(listed>1)menu.addItem(item=>item.setTitle('给列出的 '+listed+' 篇批量挂标签…').setIcon('list-checks').onClick(()=>this.tagListed()));
+  menu.showAtMouseEvent(event);
+ }
+ /** The works the list shows now (every page of it), without the topics: what a change to several works applies to. */
+ listedWorks(){return (this.matched||[]).filter(work=>work.kind!=='topic');}
+ tagListed(){
+  if(Platform.isMobile)return;
+  const works=this.listedWorks();if(!works.length){new Notice('现在没有列出作品。');return;}
+  new TagBatchModal(this.app,this.plugin,works.map(work=>work.file),{narrowed:narrowedBy(this.filterState)>0||!!this.query.trim()}).open();
+ }
  /** Highlight the work open in the editor. */
  mark(){
   const current=this.plugin.currentWork()?.path;
@@ -2332,7 +2574,7 @@ class WorksView extends ItemView{
    }
   }finally{this.filling=false;}
   // Counts depend on the states; refresh them once the pass is complete.
-  if(changed)this.render();
+  if(changed)this.render();else this.panel?.draw();
  }
  /** Show a finished stage on its button for a moment ("Saved 12", "2 not saved", "Updated"), then the usual footer. */
  flashFoot(target,kind,text){

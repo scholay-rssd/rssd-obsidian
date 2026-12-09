@@ -140,3 +140,21 @@ test('the Works filter narrows by tag, or to works with none',()=>{
  assert.deepEqual(normalizeFilter({postTags:['t-cut',3,'']}).postTags,['t-cut']);
  assert.deepEqual(normalizeFilter({posted:['xiaohongshu']}).postTags,[],'a filter kept by the first version narrows nothing');
 });
+
+import {batchChosen,tagSwaps,tagChanges as changesOf} from '../src/external-posts.mjs';
+test('a change to several works puts tags on and takes tags off each, and leaves the rest of its tags alone',()=>{
+ const byId={due:{id:'due',group:'公众号',text:'文章待发'},sent:{id:'sent',group:'公众号',text:'文章已发'},note:{id:'note',group:'小红书',text:'笔记已发'},old:{id:'old',group:'公众号',text:'旧',retiredAt:'2026-01-01'}};
+ const plan={add:['sent'],remove:['due']};
+ assert.deepEqual(batchChosen({due:{},note:{}},plan).sort(),['note','sent']);
+ assert.deepEqual(changesOf({due:{},note:{}},batchChosen({due:{},note:{}},plan),byId),{add:['sent'],remove:['due']});
+ assert.deepEqual(changesOf({sent:{}},batchChosen({sent:{}},plan),byId),{add:[],remove:[]},'a work that is already so is not touched');
+ assert.deepEqual(changesOf({},batchChosen({},{add:['old']}),byId),{add:[],remove:[]},'a retired tag is not put on');
+ assert.deepEqual(batchChosen(null,{}),[]);
+});
+test('a carried tag can be swapped for another of its group; only the group joins them',()=>{
+ const byId={due:{id:'due',group:'公众号',text:'文章待发'},sent:{id:'sent',group:'公众号',text:'文章已发'},note:{id:'note',group:'小红书',text:'笔记已发'},old:{id:'old',group:'公众号',text:'旧',retiredAt:'2026-01-01'},loose:{id:'loose',group:'',text:'散'}};
+ assert.deepEqual(tagSwaps({due:{}},byId).map(s=>s.from.id+'>'+s.to.id),['due>sent'],'not a retired tag, not another group');
+ assert.deepEqual(tagSwaps({due:{},sent:{}},byId),[],'nothing of the group is left to swap to');
+ assert.deepEqual(tagSwaps({loose:{}},byId),[],'a tag without a group has no siblings');
+ assert.deepEqual(tagSwaps({gone:{}},byId),[]);
+});
