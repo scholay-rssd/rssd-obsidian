@@ -280,12 +280,10 @@ const TITLE_STYLE=`
    bottom corners are drawn separately in the tab colour, so the flash left square notches there. */
 .workspace-split.mod-root .workspace-tab-header.is-flashing{background-color:var(--tab-background-active)!important;color:var(--tab-text-color-focused-active);mix-blend-mode:normal;border-radius:var(--tab-radius-active);transition:none}
 .workspace-split.mod-root .workspace-tab-header.is-flashing:not(.is-active){background-color:transparent!important}
-/* In a work note's header: 编辑 and 校对 switch in place; 文章 and 卡片 open as tabs beside the note. */
+/* In a work note's header: 文章 and 卡片 open as tabs beside the note. */
 .rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:var(--size-2-3);margin:0 var(--size-4-2) 0 var(--size-2-2);-webkit-app-region:no-drag}
-.rssd-form-modes{display:inline-flex;gap:2px;padding:2px;border-radius:7px;background:var(--background-modifier-hover)}
 .rssd-form-switch button{display:inline-flex;align-items:center;gap:4px;flex:none;height:22px;padding:0 9px;margin:0;border:0;border-radius:5px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:22px;cursor:pointer}
 .rssd-form-switch button:hover{color:var(--text-normal)}
-.rssd-form-modes button[aria-checked="true"]{background:var(--background-primary);color:var(--text-normal);font-weight:var(--font-semibold);box-shadow:0 1px 2px rgba(0,0,0,.14)}
 .rssd-form-switch button.rssd-form-open{box-shadow:inset 0 0 0 1px var(--background-modifier-border)}
 .rssd-form-switch button.rssd-form-open:hover{background:var(--background-modifier-hover)}
 .rssd-form-switch button.rssd-form-open svg{width:13px;height:13px}
@@ -1877,8 +1875,7 @@ export default class RssdPlugin extends Plugin{
   return true;
  }
  /**
-  * The controls in a work note's header (work-tabs.mjs): 编辑 and 校对 switch the note in place, 文章 and 卡片 open
-  * the output tabs beside it. An output tab is headed by its work, as the note is. Desktop only; `restore` undoes
+  * The buttons in a work note's header (work-tabs.mjs): 文章 and 卡片 open the output tabs beside it. An output tab is headed by its work, as the note is. Desktop only; `restore` undoes
   * it, for unloading.
   */
  syncWorkTabs({restore=false}={}){
@@ -1892,17 +1889,14 @@ export default class RssdPlugin extends Plugin{
     if(!form){bar?.remove();continue;}
     if(!bar){
      bar=createDiv({cls:'rssd-form-switch'});
-     const modes=bar.createDiv({cls:'rssd-form-modes',attr:{role:'radiogroup','aria-label':'编辑或校对'}});
      for(const item of WORK_FORMS){
-      const button=(item.tab?bar:modes).createEl('button',{cls:item.tab?'rssd-form-open':'',attr:{type:'button','data-form':item.id,'aria-label':item.hint,...(item.tab?{}:{role:'radio'})}});
-      if(item.tab)setIcon(button.createSpan(),item.icon);
-      button.createSpan({text:item.label});
+      const button=bar.createEl('button',{cls:'rssd-form-open',attr:{type:'button','data-form':item.id,'aria-label':item.hint}});
+      setIcon(button.createSpan(),item.icon);button.createSpan({text:item.label});
       button.addEventListener('click',()=>void this.showForm(leaf,item.id));
      }
      // Before the title, so the controls keep their place whatever the actions after the title are.
      const title=header.querySelector('.view-header-title-container');if(title)header.insertBefore(bar,title);else header.appendChild(bar);
     }
-    for(const button of bar.querySelectorAll('.rssd-form-modes button'))button.setAttribute('aria-checked',String(button.dataset.form===form));
    }
    for(const type of EDITOR_VIEWS)for(const leaf of workspace.getLeavesOfType?.(type)||[]){
     const view=leaf.view,container=view?.containerEl?.querySelector?.('.view-header-title-container');if(!container)continue;
