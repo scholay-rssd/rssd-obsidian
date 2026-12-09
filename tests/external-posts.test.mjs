@@ -82,7 +82,7 @@ test('a space keeps its tag list and the tags each edition carries now',()=>{
  assert.deepEqual(Object.keys(editionTags(state,[],{space:'research',workId:'w-1'})).sort(),['seed-wechat-1','t-cut','t-old']);
  assert.deepEqual(editionTags(state,[],{space:'research'}),{});assert.deepEqual(editionTags(state,[],{space:'pets',workId:'w-1'}),{});
  assert.deepEqual(tagIdsOf({}),[NOT_TAGGED]);
- assert.equal(tagName(byId['seed-wechat-1']),'公众号 · 文章已发');assert.equal(tagName(byId['t-round']),'第二轮');assert.equal(tagName(undefined),'已删除的标签');
+ assert.equal(tagName(byId['seed-wechat-1']),'公众号 · 文章已发');assert.equal(tagName(byId['t-round']),'第二轮');assert.equal(tagName(undefined),'已删除的标记');
  assert.equal(tagName({text:'已发',group:'工作号',platform:'wechat-official-account'}),'公众号 · 工作号 · 已发','a group other than the platform is kept');
  assert.equal(tagIcon(byId['t-cut']),'book-heart');assert.equal(tagIcon(byId['t-round']),'tag');
 });
@@ -104,7 +104,7 @@ test('a card shows each tag in its own words with its platform icon, in list ord
  assert.deepEqual(chips.map(c=>[c.tagId,c.text,c.icon,c.tone]),[
   ['seed-wechat-1','文章已发 旧版','message-circle','warning'],['t-cut','视频待剪','book-heart',''],['t-old','旧说法 旧版','tag','warning']]);
  assert.equal(chips[0].title,'公众号 · 文章已发：小王-笔记本 于 12/06 挂上，第 2 版；当前是第 3 版');
- assert.equal(tagChips({gone:{revision:1,at:'2026-12-01T00:00:00Z'}},byId,1)[0].text,'已删除的标签');
+ assert.equal(tagChips({gone:{revision:1,at:'2026-12-01T00:00:00Z'}},byId,1)[0].text,'已删除的标记');
 });
 
 test('before a copy the plug-in repeats the tags of that platform, and says nothing when there are none',()=>{
@@ -135,7 +135,7 @@ test('the Works filter narrows by tag, or to works with none',()=>{
  assert.deepEqual(works.filter(w=>matches(w,{...filter,postTags:[NOT_TAGGED]})).map(w=>w.title),['B']);
  assert.deepEqual([...facetCounts(works,filter,()=>({})).postTags].sort(),[['none',1],['seed-wechat-1',1],['t-cut',1],['t-old',1]]);
  assert.equal(narrowedBy(filter),1);
- assert.deepEqual(activeChips({...filter,postTags:['t-cut',NOT_TAGGED]},{tagName:id=>tagName(byId[id])}).map(c=>c.text),['小红书 · 视频待剪','没有外发标签']);
+ assert.deepEqual(activeChips({...filter,postTags:['t-cut',NOT_TAGGED]},{tagName:id=>tagName(byId[id])}).map(c=>c.text),['小红书 · 视频待剪','没有外发标记']);
  assert.deepEqual(withoutChip(filter,{facet:'postTags',value:'t-cut'}).postTags,[]);
  assert.deepEqual(normalizeFilter({postTags:['t-cut',3,'']}).postTags,['t-cut']);
  assert.deepEqual(normalizeFilter({posted:['xiaohongshu']}).postTags,[],'a filter kept by the first version narrows nothing');

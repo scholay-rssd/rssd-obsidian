@@ -371,11 +371,11 @@ class TagPickerModal extends Modal{
  onOpen(){
   const {contentEl}=this,plugin=this.plugin,target=plugin.postTarget(this.file);
   contentEl.addClass('rssd-tag-picker');
-  contentEl.createEl('h3',{text:'外发标签'});
+  contentEl.createEl('h3',{text:'外发标记'});
   // Opened from the Works list as well, where the work is not the one in the editor: say which it is.
   const workTitle=String(this.app.metadataCache.getFileCache(this.file)?.frontmatter?.title||this.file.basename);
   contentEl.createEl('p',{cls:'rssd-tag-picker-work',text:workTitle});
-  contentEl.createEl('p',{text:'勾上现在属实的标签（第 '+target.revision+' 版），去掉不再属实的。标签的意思就是它的字面意思；平台只决定图标。'});
+  contentEl.createEl('p',{text:'勾上现在属实的标记（第 '+target.revision+' 版），去掉不再属实的。标记的意思就是它的字面意思；平台只决定图标。'});
   const current=plugin.tagsOfFile(this.file),chosen=new Set(Object.keys(current));
   let url='';
   const list=contentEl.createDiv({cls:'rssd-tag-picker-list'});
@@ -383,7 +383,7 @@ class TagPickerModal extends Modal{
    list.empty();
    const byId=plugin.postTagsById(target.workspaceId),shown=Object.values(byId).filter(tag=>!tag.retiredAt||chosen.has(tag.id)||current[tag.id]);
    const groups=postTagGroups(shown,{all:true});
-   if(!groups.length)list.createDiv({cls:'setting-item-description',text:'标签清单还是空的，或还没从 Center 读到。可以在下面新建一个。'});
+   if(!groups.length)list.createDiv({cls:'setting-item-description',text:'标记清单还是空的，或还没从 Center 读到。可以在下面新建一个。'});
    for(const group of groups){
     list.createEl('h4',{text:group.retired?'已停用':group.group||'未分组'});
     for(const tag of group.tags){
@@ -400,24 +400,24 @@ class TagPickerModal extends Modal{
    }
   };
   draw();
-  new Setting(contentEl).setName('链接').setDesc('选填，帖子的 https 地址，记在这次新勾上的标签上').addText(t=>{t.setPlaceholder('https://').onChange(v=>{url=v;});t.inputEl.style.width='18em';});
+  new Setting(contentEl).setName('链接').setDesc('选填，帖子的 https 地址，记在这次新勾上的标记上').addText(t=>{t.setPlaceholder('https://').onChange(v=>{url=v;});t.inputEl.style.width='18em';});
   // A new tag: its own words, a group to sit in, and a platform for the icon.
-  const create=contentEl.createEl('details',{cls:'rssd-tag-picker-new'});create.createEl('summary',{text:'清单里没有？新建一个标签'});
+  const create=contentEl.createEl('details',{cls:'rssd-tag-picker-new'});create.createEl('summary',{text:'清单里没有？新建一个标记'});
   let text='',group='',platform='';
   const groupsKnown=[...new Set(Object.values(plugin.postTagsById(target.workspaceId)).map(tag=>tag.group).filter(Boolean))];
-  new Setting(create).setName('标签文字').setDesc('最多 20 个字，例如“视频待剪”').addText(t=>t.onChange(v=>{text=v;}));
+  new Setting(create).setName('标记文字').setDesc('最多 20 个字，例如“视频待剪”').addText(t=>t.onChange(v=>{text=v;}));
   new Setting(create).setName('组').setDesc('选填，例如“小红书”').addText(t=>{t.onChange(v=>{group=v;});const id='rssd-tag-groups';t.inputEl.setAttribute('list',id);const options=create.createEl('datalist',{attr:{id}});for(const g of groupsKnown)options.createEl('option',{value:g});});
   new Setting(create).setName('平台').setDesc('只决定图标').addDropdown(d=>{d.addOption('','不选');for(const [id,info] of Object.entries(POST_PLATFORMS))d.addOption(id,info.label);d.onChange(v=>{platform=v;});});
   new Setting(create).addButton(b=>b.setButtonText('新建并勾上').onClick(async()=>{
    b.setDisabled(true);
-   try{const tag=await plugin.createPostTag(target.workspaceId,{text,group,platform});chosen.add(tag.id);draw();new Notice('已新建标签：'+tagName(tag),5000);create.open=false;}
+   try{const tag=await plugin.createPostTag(target.workspaceId,{text,group,platform});chosen.add(tag.id);draw();new Notice('已新建标记：'+tagName(tag),5000);create.open=false;}
    catch(error){new Notice('没有新建：'+(error?.message||error),8000);}
    finally{b.setDisabled(false);}
   }));
   const submit=async()=>{
    try{
     const changed=await plugin.setPostTags(this.file,[...chosen],{url:url.trim()||undefined});
-    new Notice(changed?'外发标签已更新。':'外发标签没有变化。',5000);this.close();
+    new Notice(changed?'外发标记已更新。':'外发标记没有变化。',5000);this.close();
    }catch(error){new Notice(error?.code==='invalid_url'?'链接要以 https:// 开头。':'没有保存：'+(error?.message||error),8000);}
   };
   new Setting(contentEl).addButton(b=>b.setButtonText('取消').onClick(()=>this.close())).addButton(b=>b.setButtonText('保存').setCta().onClick(()=>void submit()));
@@ -437,8 +437,8 @@ class TagBatchModal extends Modal{
  onOpen(){
   const {contentEl}=this,plugin=this.plugin,files=this.files;
   contentEl.addClass('rssd-tag-batch');
-  contentEl.createEl('h3',{text:'批量挂外发标签'});
-  contentEl.createEl('p',{text:'对作品列表现在列出的 '+files.length+' 篇生效。每个标签选“挂上”或“去掉”，不选就不动。'});
+  contentEl.createEl('h3',{text:'批量挂外发标记'});
+  contentEl.createEl('p',{text:'对作品列表现在列出的 '+files.length+' 篇生效。每个标记选“挂上”或“去掉”，不选就不动。'});
   if(!this.narrowed)contentEl.createEl('p',{cls:'rssd-tag-batch-warning',text:'现在没有任何筛选：这是这种语言的全部作品。'});
   const byId=plugin.allPostTags(),choice=new Map(),list=contentEl.createDiv(),summary=contentEl.createDiv({cls:'rssd-tag-batch-summary'});
   const plan=()=>({add:[...choice].filter(([,v])=>v==='add').map(([id])=>id),remove:[...choice].filter(([,v])=>v==='remove').map(([id])=>id)});
@@ -446,7 +446,7 @@ class TagBatchModal extends Modal{
   const say=()=>{
    const {add,remove}=plan(),names=ids=>ids.map(id=>'“'+tagName(byId[id])+'”').join('、');
    summary.empty();
-   if(!add.length&&!remove.length){summary.setText('还没有选标签。');run?.setDisabled(true);return;}
+   if(!add.length&&!remove.length){summary.setText('还没有选标记。');run?.setDisabled(true);return;}
    const count=plugin.countTagChanges(files,{add,remove});
    summary.createDiv({text:[add.length?'挂上 '+names(add):'',remove.length?'去掉 '+names(remove):''].filter(Boolean).join('；')+'。'});
    summary.createDiv({text:count.changed+' 篇会有变化'+(count.untouched?'，'+count.untouched+' 篇已经是这样':'')+(count.skipped?'，'+count.skipped+' 篇还没存到 Center，会跳过':'')+'。'});
@@ -467,7 +467,7 @@ class TagBatchModal extends Modal{
    b.setDisabled(true);
    try{
     const result=await plugin.setPostTagsOfMany(files,plan(),(at,of)=>summary.setText('正在处理 '+at+' / '+of+'…'));
-    const told=result.refused?'还有 '+result.waiting+' 条外发记录没发到 Center。先联网把它们发完，再批量挂标签。':
+    const told=result.refused?'还有 '+result.waiting+' 条外发记录没发到 Center。先联网把它们发完，再批量挂标记。':
      '已改 '+result.changed+' 篇'+(result.skipped?'，跳过 '+result.skipped+' 篇':'')+(result.stopped?'；Center 连不上，后面的 '+result.left+' 篇没有动':'')+(result.waiting?'；'+result.waiting+' 条记录还在等待发到 Center':'')+'。';
     new Notice(told,result.stopped||result.refused?12000:6000);this.done();this.close();
    }catch(error){new Notice('没有完成：'+(error?.message||error),10000);b.setDisabled(false);}
@@ -559,7 +559,7 @@ export default class RssdPlugin extends Plugin{
    const file=this.app.workspace.getActiveFile();if(!file||!this.isWork(file))return false;if(!checking)void this.copyCardStyleBrief(file);return true;}});
   this.addCommand({id:'copy-article',name:'Copy this work as a formatted article',checkCallback:checking=>{
    const file=this.app.workspace.getActiveFile();if(!file||!this.isWork(file))return false;if(!checking)void this.copyForWechat(file);return true;}});
-  this.addCommand({id:'tag-external-post',name:'External-post tags of this work (外发标签)…',checkCallback:checking=>{
+  this.addCommand({id:'tag-external-post',name:'External-post tags of this work (外发标记)…',checkCallback:checking=>{
    const file=this.app.workspace.getActiveFile();if(!file||!this.isWork(file))return false;if(!checking)this.tagWork(file);return true;}});
   for(const [type,id] of SIDEBAR_VIEWS)this.registerView(type,leaf=>new LayoutPreview(leaf,this,type,id));
   // Panels saved by earlier versions open as the article view until the sidebar is arranged.
@@ -1151,14 +1151,14 @@ export default class RssdPlugin extends Plugin{
  offerTags(file,message,timeout=10000){
   if(Platform.isMobile||!this.postTarget(file)){new Notice(message,timeout);return;}
   const fragment=document.createDocumentFragment();fragment.append(message+' ');
-  const button=fragment.createEl('button',{text:'挂外发标签…'});
+  const button=fragment.createEl('button',{text:'挂外发标记…'});
   const notice=new Notice(fragment,timeout);
   button.addEventListener('click',event=>{event.stopPropagation();notice.hide();this.tagWork(file);});
  }
  /** Open the tag picker of a work. */
  tagWork(file){
   if(Platform.isMobile){new Notice('RSSD is read-only on mobile');return;}
-  if(!this.postTarget(file)){new Notice('先把这篇保存到 Center：Center 里有的作品才能挂外发标签。',8000);return;}
+  if(!this.postTarget(file)){new Notice('先把这篇保存到 Center：Center 里有的作品才能挂外发标记。',8000);return;}
   new TagPickerModal(this.app,this,file).open();
  }
  /**
@@ -2141,7 +2141,7 @@ class WorksFilterPanel{
   if(topics&&f.stages.includes('topic')||f.topicStates.length)options(group('topicStates','选题状态',f.topicStates.length),'topicStates',Object.entries(TOPIC_STATE_LABELS).map(([value,name])=>({value,name,count:c.topicStates.get(value)||0})));
   // External-post tags under their groups, as the picker shows them, then "none". A tag is named by its own words;
   // the platform is added when the group does not already say it. A tag chosen before but no longer listed stays.
-  const tags=view.plugin.allPostTags(),tagBox=group('postTags','外发标签',f.postTags.length+f.withoutTags.length);
+  const tags=view.plugin.allPostTags(),tagBox=group('postTags','外发标记',f.postTags.length+f.withoutTags.length);
   if(tagBox){
    const count=id=>c.postTags.get(id)||0;let any=false;
    for(const g of postTagGroups(Object.values(tags),{all:true})){
@@ -2150,13 +2150,13 @@ class WorksFilterPanel{
     tagBox.createDiv({cls:'rssd-filter-subtitle',text:g.retired?'已停用':g.group||'未分组'});options(tagBox,'postTags',entries,true);
    }
    const gone=[...f.postTags,...f.withoutTags].filter(id=>id!==NOT_TAGGED&&!tags[id]);
-   if(gone.length){any=true;options(tagBox,'postTags',gone.map(value=>({value,name:'已删除的标签',count:count(value),without:'withoutTags'})),true);}
+   if(gone.length){any=true;options(tagBox,'postTags',gone.map(value=>({value,name:'已删除的标记',count:count(value),without:'withoutTags'})),true);}
    if(any)tagBox.createDiv({cls:'rssd-filter-subtitle',text:'其他'});
-   options(tagBox,'postTags',[{value:NOT_TAGGED,name:'没有外发标签',count:count(NOT_TAGGED)}],true);
+   options(tagBox,'postTags',[{value:NOT_TAGGED,name:'没有外发标记',count:count(NOT_TAGGED)}],true);
    // Where tags come from, for someone who has not put one on yet.
    // Tags go on several works at once from here: the works listed now, in the language on screen.
-   if(!Platform.isMobile&&Object.keys(tags).length){const many=tagBox.createEl('button',{cls:'rssd-filter-batch',text:'给列出的 '+view.listedWorks().length+' 篇批量挂标签…'});many.dataset.key='batch';many.disabled=!view.listedWorks().length;many.addEventListener('click',()=>view.tagListed());}
-   if(!any)note(tagBox,(Object.keys(tags).length?'现在列出的作品都还没挂标签。':'标签清单还是空的。')+'在作品上点右键，选“外发标签…”，可以挂上已有的标签，也可以新建。挂上以后，点卡片上的标签就能按它筛选。');
+   if(!Platform.isMobile&&Object.keys(tags).length){const many=tagBox.createEl('button',{cls:'rssd-filter-batch',text:'给列出的 '+view.listedWorks().length+' 篇批量挂标记…'});many.dataset.key='batch';many.disabled=!view.listedWorks().length;many.addEventListener('click',()=>view.tagListed());}
+   if(!any)note(tagBox,(Object.keys(tags).length?'现在列出的作品都还没挂标记。':'标记清单还是空的。')+'在作品上点右键，选“外发标记…”，可以挂上已有的标记，也可以新建。挂上以后，点卡片上的标记就能按它筛选。');
   }
   options(group('cardVariants','卡片版本',f.cardVariants.length),'cardVariants',Object.entries(CARD_VARIANTS).map(([value,name])=>({value,name,count:c.cardVariants.get(value)||0})));
   // Agents, models and machines by name, so an option keeps its place as the counts change; "not recorded" last.
@@ -2524,11 +2524,11 @@ class WorksView extends ItemView{
   const plugin=this.plugin,file=work.file,menu=new Menu(),target=plugin.postTarget(file);
   if(target){
    const now=plugin.tagsOfFile(file),byId=plugin.postTagsById(target.workspaceId),carried=Object.keys(now);
-   const apply=async chosen=>{try{if(await plugin.setPostTags(file,chosen))new Notice('外发标签已更新：'+work.title,4000);}catch(error){new Notice('没有保存：'+(error?.message||error),8000);}};
+   const apply=async chosen=>{try{if(await plugin.setPostTags(file,chosen))new Notice('外发标记已更新：'+work.title,4000);}catch(error){new Notice('没有保存：'+(error?.message||error),8000);}};
    const swaps=tagSwaps(now,byId);
    // Few enough to read at a glance; otherwise ticking below does the same in two steps.
    if(swaps.length&&swaps.length<=6){
-    menu.addItem(item=>item.setTitle('换标签').setIsLabel(true));
+    menu.addItem(item=>item.setTitle('换标记').setIsLabel(true));
     for(const {from,to} of swaps)menu.addItem(item=>item.setTitle('“'+from.text+'”换成“'+to.text+'”').setIcon(tagIcon(to)).onClick(()=>void apply([...carried.filter(id=>id!==from.id),to.id])));
     menu.addSeparator();
    }
@@ -2538,9 +2538,9 @@ class WorksView extends ItemView{
    }
    menu.addSeparator();
   }
-  menu.addItem(item=>item.setTitle('外发标签（加链接、新建标签）…').setIcon('tags').onClick(()=>plugin.tagWork(file)));
+  menu.addItem(item=>item.setTitle('外发标记（加链接、新建标记）…').setIcon('tags').onClick(()=>plugin.tagWork(file)));
   const listed=this.listedWorks().length;
-  if(listed>1)menu.addItem(item=>item.setTitle('给列出的 '+listed+' 篇批量挂标签…').setIcon('list-checks').onClick(()=>this.tagListed()));
+  if(listed>1)menu.addItem(item=>item.setTitle('给列出的 '+listed+' 篇批量挂标记…').setIcon('list-checks').onClick(()=>this.tagListed()));
   menu.showAtMouseEvent(event);
  }
  /** The works the list shows now (every page of it), without the topics: what a change to several works applies to. */
@@ -2956,7 +2956,7 @@ class LayoutPreview extends ItemView{
   const head=panel.createDiv({cls:'rssd-card-copy-head'});head.createSpan({text:'发布文案'});
   const all=head.createEl('button',{cls:'rssd-card-copy-all',text:'全部复制'});all.disabled=!post.all;
   all.addEventListener('click',()=>void this.plugin.copyText(post.all,'全部文案'));
-  const empty={title:'作品没有标题。',body:'作品还没有摘要。正文取自摘要，在“详情”里填写。',tags:'作品还没有标签，可在“详情”里添加。'};
+  const empty={title:'作品没有标题。',body:'作品还没有摘要。正文取自摘要，在“详情”里填写。',tags:'还没有作品标签，可在“详情”里添加。'};
   for(const part of post.parts){
    const box=panel.createDiv({cls:'rssd-card-copy-part'}),row=box.createDiv({cls:'rssd-card-copy-row'});
    row.createSpan({cls:'rssd-card-copy-label',text:part.label});
@@ -3187,12 +3187,12 @@ class WorkDetails{
    return client.externalPosts({workId:target.workId,locale:target.locale,limit:200});
   })().then(rows=>{
    if(seq!==this.seq||!rows)return;box.show();
-   box.createDiv({cls:'rssd-details-label',text:'外发标签'});
+   box.createDiv({cls:'rssd-details-label',text:'外发标记'});
    const byId=plugin.postTagsById(target.workspaceId),chips=tagChips(plugin.tagsOfFile(file),byId,target.revision);
    const holder=box.createDiv({cls:'rssd-works-facts'});
-   if(!chips.length)box.createDiv({cls:'rssd-details-note',text:'还没挂外发标签。复制排版、导出卡片会自动记一笔；发出去、待发什么，都可以挂标签说明。'});
+   if(!chips.length)box.createDiv({cls:'rssd-details-note',text:'还没挂外发标记。复制排版、导出卡片会自动记一笔；发出去、待发什么，都可以挂标记说明。'});
    for(const chip of chips){const item=holder.createSpan({cls:'rssd-works-fact'+(chip.tone?' rssd-works-status is-'+chip.tone:'')});setIcon(item.createSpan({cls:'rssd-works-fact-icon'}),chip.icon);item.createSpan({text:chip.text});item.setAttribute('aria-label',chip.title);}
-   if(!Platform.isMobile){const edit=box.createEl('button',{text:'外发标签…'});edit.addEventListener('click',()=>plugin.tagWork(file));}
+   if(!Platform.isMobile){const edit=box.createEl('button',{text:'外发标记…'});edit.addEventListener('click',()=>plugin.tagWork(file));}
    const lines=postHistory(rows,target,byId);
    if(lines.length){
     const history=box.createEl('details');history.createEl('summary',{text:'外发记录（'+lines.length+'）'});
@@ -3228,15 +3228,15 @@ class WorkDetails{
   const type=work.kind!=='news'?null:work.data.workType||policy?.defaultType||'article';
   const typeRow=box.createDiv({cls:'rssd-details-field'});typeRow.createEl('label',{cls:'rssd-details-label',text:'Type'});
   const select=typeRow.createEl('select',{cls:'rssd-details-input dropdown',attr:{'aria-label':'Work type'}}),typeHint=typeRow.createDiv({cls:'rssd-details-meter'});
-  const tagRow=box.createDiv({cls:'rssd-details-field'});tagRow.createEl('label',{cls:'rssd-details-label',text:'Tags'});
-  const tagInput=tagRow.createEl('input',{cls:'rssd-details-input',type:'text',attr:{placeholder:'猫, 养护指南','aria-label':'Tags, separated by commas'}}),tagMeter=tagRow.createDiv({cls:'rssd-details-meter'});
+  const tagRow=box.createDiv({cls:'rssd-details-field'});tagRow.createEl('label',{cls:'rssd-details-label',text:'作品标签'});
+  const tagInput=tagRow.createEl('input',{cls:'rssd-details-input',type:'text',attr:{placeholder:'猫, 养护指南','aria-label':'作品标签，用逗号分隔'}}),tagMeter=tagRow.createDiv({cls:'rssd-details-meter'});
   let tags=work.data.tags||[];tagInput.value=tags.join(', ');
-  const measure=()=>{const next=parseTagInput(tagInput.value),problems=tagProblems(next);tagMeter.empty();tagMeter.createSpan({cls:'rssd-details-count'+(problems.length?' is-over':''),text:'Tags '+next.length+'/'+MAX_WORK_TAGS});for(const problem of problems)tagMeter.createSpan({cls:'rssd-details-count is-over',text:problem});};
+  const measure=()=>{const next=parseTagInput(tagInput.value),problems=tagProblems(next);tagMeter.empty();tagMeter.createSpan({cls:'rssd-details-count'+(problems.length?' is-over':''),text:'作品标签 '+next.length+'/'+MAX_WORK_TAGS});for(const problem of problems)tagMeter.createSpan({cls:'rssd-details-count is-over',text:problem});};
   const draw=(capable,checking=false)=>{
    const choice=typeChoice({stated:work.data.workType,kind:work.kind,policy,capable});
    select.empty();for(const option of choice.options){const item=select.createEl('option',{value:option.value,text:option.label});if(option.disabled)item.disabled=true;}
    select.value=choice.value;select.disabled=!choice.editable;typeHint.setText(checking?'Checking what the Center keeps…':choice.hint);
-   tagInput.disabled=!capable;measure();if(!capable&&!checking)tagMeter.createSpan({cls:'rssd-details-count',text:'This Center does not keep tags yet.'});
+   tagInput.disabled=!capable;measure();if(!capable&&!checking)tagMeter.createSpan({cls:'rssd-details-count',text:'这个 Center 还不保存作品标签。'});
    if(rewrite)rewrite.disabled=!capable;
   };
   tagInput.addEventListener('input',measure);

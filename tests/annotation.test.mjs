@@ -42,8 +42,8 @@ test('a saved sheet is read back for editing, without items the form no longer s
 test('a draft is kept per work, language, revision and form version; refusals are explained',()=>{
  const base={origin:'https://c.example',workspaceId:'pets',articleId:'a1',locale:'zh-CN',revision:2,formVersion:'1'};
  assert.notEqual(draftKey(base),draftKey({...base,revision:3}));assert.notEqual(draftKey(base),draftKey({...base,formVersion:'2'}));assert.equal(draftKey(base),draftKey({...base}));
- assert.match(unavailableReason({status:409,code:'not_published'}),/已发布/);assert.match(unavailableReason({status:409,code:'not_annotatable'}),/不做标注/);
- assert.match(unavailableReason({status:404,code:'http_error'}),/不支持标注/);assert.match(unavailableReason({status:404,code:'not_found'}),/找不到/);
+ assert.match(unavailableReason({status:409,code:'not_published'}),/已发布/);assert.match(unavailableReason({status:409,code:'not_annotatable'}),/不做数据标注/);
+ assert.match(unavailableReason({status:404,code:'http_error'}),/不支持数据标注/);assert.match(unavailableReason({status:404,code:'not_found'}),/找不到/);
  assert.equal(unavailableReason({status:500,code:'server_error'}),null);
 });
 test('the Center client reaches the annotation endpoints',async()=>{

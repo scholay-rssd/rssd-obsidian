@@ -28,7 +28,7 @@ const platformLabel=id=>POST_PLATFORMS[id]?.label||'';
 export const tagIcon=tag=>POST_PLATFORMS[tag?.platform]?.icon||'tag';
 /** A tag's full name: platform, group (when it says more than the platform) and text. A tag no longer listed says so. */
 export function tagName(tag){
- if(!tag)return '已删除的标签';
+ if(!tag)return '已删除的标记';
  const platform=platformLabel(tag.platform);
  return [platform,tag.group&&tag.group!==platform?tag.group:'',tag.text].filter(Boolean).join(' · ');
 }
@@ -128,7 +128,7 @@ export function tagChips(tags,byId,revision){
  const rank=id=>{const i=order.indexOf(id);return i<0?order.length:i;},ids=Object.keys(tags||{}).sort((a,b)=>rank(a)-rank(b));
  return ids.map(id=>{
   const entry=tags[id],tag=byId?.[id],behind=taggedBehind(entry,revision);
-  return {tagId:id,text:(tag?.text||'已删除的标签')+(behind?' 旧版':''),icon:tagIcon(tag),tone:behind?'warning':'',
+  return {tagId:id,text:(tag?.text||'已删除的标记')+(behind?' 旧版':''),icon:tagIcon(tag),tone:behind?'warning':'',
    title:tagName(tag)+'：'+(entry.pending?'刚挂上，还没发到 Center':who(entry)+' 于 '+day(entry.at)+' 挂上')+'，第 '+entry.revision+' 版'+(behind?'；当前是第 '+revision+' 版':'')};
  });
 }
