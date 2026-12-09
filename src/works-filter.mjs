@@ -33,13 +33,15 @@ export const DATE_RANGES=Object.freeze({'7d':'最近 7 天','30d':'最近 30 天
 /** How the list is ordered. */
 export const SORTS=Object.freeze({newest:'最新在前',oldest:'最早在前',title:'按标题'});
 export const CARD_VARIANTS=Object.freeze({'ai-image':'模型生图','ai-code':'智能排版'});
-/** The external-post tags a work carries (its `postTags`, see external-posts.mjs) are filtered by tag ID; this one is "none". */
+/** The external-post tags a work carries (its `postTags`, see external-posts.mjs) are filtered by tag ID; this one is
+ * "none". `postTags` lists works that carry any of the chosen tags; `withoutTags` leaves out works that carry any of
+ * its tags (so "published, and 文章已发 not on it yet" can be listed). A tag is in one of the two at most. */
 export {NOT_TAGGED};
 /** The agent or model value for a work whose writer the Center has no record of (or that is not read yet). */
 export const NO_WRITER='';
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 
-export function emptyFilter(locale='zh-CN'){return {stages:[...DEFAULT_STAGES],status:'all',locale,types:[],topicStates:[],postTags:[],cardVariants:[],spaces:[],sections:[],agents:[],models:[],machines:[],range:'',from:'',to:''};}
+export function emptyFilter(locale='zh-CN'){return {stages:[...DEFAULT_STAGES],status:'all',locale,types:[],topicStates:[],postTags:[],withoutTags:[],cardVariants:[],spaces:[],sections:[],agents:[],models:[],machines:[],range:'',from:'',to:''};}
 
 /** A filter read back from storage or built by the panel: anything unknown or malformed falls back to "all".
  * A named date range takes the place of fixed dates; `withDates` turns it into dates for the day it is read. */
@@ -53,7 +55,7 @@ export function normalizeFilter(value){
  const chosen=STAGES.filter(id=>Array.isArray(v.stages)&&v.stages.includes(id)),stages=chosen.length?chosen:[...DEFAULT_STAGES];
  return {stages,status:STATUSES.includes(v.status)?v.status:base.status,locale:LOCALES.includes(v.locale)?v.locale:base.locale,
   types:list(v.types).filter(id=>Object.hasOwn(WORK_TYPE_LABELS,id)),topicStates:list(v.topicStates).filter(id=>Object.hasOwn(TOPIC_STATE_LABELS,id)),
-  postTags:list(v.postTags).filter(Boolean),cardVariants:list(v.cardVariants).filter(id=>Object.hasOwn(CARD_VARIANTS,id)),
+  postTags:list(v.postTags).filter(Boolean),withoutTags:list(v.withoutTags).filter(id=>id&&id!==NOT_TAGGED&&!list(v.postTags).includes(id)),cardVariants:list(v.cardVariants).filter(id=>Object.hasOwn(CARD_VARIANTS,id)),
   spaces:list(v.spaces),sections:list(v.sections),agents:list(v.agents),models:list(v.models),machines:list(v.machines),range,from,to};
 }
 /** The filter with a named date range turned into the dates it means today; `matches` and `facetCounts` take this. */
@@ -85,6 +87,7 @@ export function matches(work,filter,{state,writer,query=''}={},skip=''){
  if(skip!=='locale'&&localeOf(work)!==filter.locale)return false;
  if(skip!=='status'&&!statusMatches(filter.status,work,state))return false;
  if(skip!=='postTags'&&filter.postTags.length&&!tagIdsOf(work.postTags).some(id=>filter.postTags.includes(id)))return false;
+ if(filter.withoutTags?.length&&Object.keys(work.postTags||{}).some(id=>filter.withoutTags.includes(id)))return false;
  if(skip!=='cardVariants'&&filter.cardVariants.length&&!work.cardVariants?.some(id=>filter.cardVariants.includes(id)))return false;
  // A vault of several spaces: `space` is the work's space, and `section` is unique across spaces.
  if(skip!=='spaces'&&filter.spaces.length&&!filter.spaces.includes(work.space||''))return false;
@@ -129,7 +132,7 @@ export function facetCounts(works,filter,context,query=''){
 }
 
 /** How many facets narrow the list (the language is a choice of list, not a narrowing). */
-export const narrowedBy=filter=>(filter.stages.length!==DEFAULT_STAGES.length||filter.stages.some(id=>!DEFAULT_STAGES.includes(id)))+(filter.status!=='all')+((filter.types?.length||0)>0)+((filter.topicStates?.length||0)>0)+(filter.postTags.length>0)+(filter.cardVariants.length>0)+(filter.spaces.length>0)+(filter.sections.length>0)+(filter.agents.length>0)+(filter.models.length>0)+(filter.machines.length>0)+(!!(filter.range||filter.from||filter.to));
+export const narrowedBy=filter=>(filter.stages.length!==DEFAULT_STAGES.length||filter.stages.some(id=>!DEFAULT_STAGES.includes(id)))+(filter.status!=='all')+((filter.types?.length||0)>0)+((filter.topicStates?.length||0)>0)+(filter.postTags.length>0)+((filter.withoutTags?.length||0)>0)+(filter.cardVariants.length>0)+(filter.spaces.length>0)+(filter.sections.length>0)+(filter.agents.length>0)+(filter.models.length>0)+(filter.machines.length>0)+(!!(filter.range||filter.from||filter.to));
 
 /**
  * One removable chip per chosen value, in the panel's order. `sectionName(id)` names a section, `spaceName(id)` a
@@ -142,6 +145,7 @@ export function activeChips(filter,{sectionName=id=>id,spaceName=id=>id,tagName=
  for(const id of filter.types||[])chips.push({facet:'types',value:id,text:WORK_TYPE_LABELS[id]});
  for(const id of filter.topicStates||[])chips.push({facet:'topicStates',value:id,text:'选题 · '+TOPIC_STATE_LABELS[id]});
  for(const id of filter.postTags)chips.push({facet:'postTags',value:id,text:id===NOT_TAGGED?'没有外发标签':tagName(id)||id});
+ for(const id of filter.withoutTags||[])chips.push({facet:'withoutTags',value:id,text:'没挂 '+(tagName(id)||id)});
  for(const id of filter.cardVariants)chips.push({facet:'cardVariants',value:id,text:CARD_VARIANTS[id]});
  for(const id of filter.spaces)chips.push({facet:'spaces',value:id,text:spaceName(id)||id});
  for(const id of filter.sections)chips.push({facet:'sections',value:id,text:sectionName(id)||'没有栏目'});
@@ -158,7 +162,7 @@ export function withoutChip(filter,{facet,value}){
  if(facet==='status')next.status='all';
  else if(facet==='dates'){next.range='';next.from='';next.to='';}
  else if(facet==='stages'){const left=next.stages.filter(item=>item!==value);next.stages=left.length?left:[...DEFAULT_STAGES];}
- else if(['types','topicStates','postTags','cardVariants','spaces','sections','agents','models','machines'].includes(facet))next[facet]=next[facet].filter(item=>item!==value);
+ else if(['types','topicStates','postTags','withoutTags','cardVariants','spaces','sections','agents','models','machines'].includes(facet))next[facet]=next[facet].filter(item=>item!==value);
  return next;
 }
 /** The filter with one value of a multi-choice facet turned on or off. The last stage left stays on. */
@@ -166,6 +170,8 @@ export function toggled(filter,facet,value){
  const next=normalizeFilter(filter),list=next[facet];
  next[facet]=list.includes(value)?list.filter(item=>item!==value):[...list,value];
  if(facet==='stages'&&!next.stages.length)next.stages=list;
+ // A tag is asked for or left out, not both: the side just chosen wins.
+ if(facet==='withoutTags')next.postTags=next.postTags.filter(item=>item!==value);
  return normalizeFilter(next);
 }
 /** The filter with fixed dates (which replace a named range) or with a named range (which replaces fixed dates). */

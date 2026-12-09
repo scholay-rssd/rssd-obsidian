@@ -151,6 +151,26 @@ export function tagChanges(current,chosen,byId={}){
  return {add:[...want].filter(id=>!now.has(id)&&byId[id]&&!byId[id].retiredAt),remove:[...now].filter(id=>!want.has(id))};
 }
 
+/**
+ * The tags an edition is to carry after a change made to several works at once: the ones it carries, with `add` put
+ * on and `remove` taken off. What that changes for this edition is then `tagChanges` of the two.
+ */
+export function batchChosen(current,{add=[],remove=[]}={}){
+ const chosen=new Set(Object.keys(current||{}));
+ for(const id of add)chosen.add(id);
+ for(const id of remove)chosen.delete(id);
+ return [...chosen];
+}
+/**
+ * The swaps a work's menu offers: for each tag the edition carries, the other in-use tags of the same group that it
+ * does not carry, as [{from, to}] of tags. Only the group joins two tags; their words are not read.
+ */
+export function tagSwaps(current,byId={}){
+ const carried=Object.keys(current||{}).map(id=>byId[id]).filter(tag=>tag&&tag.group),out=[];
+ for(const from of carried)for(const to of Object.values(byId))if(to.group===from.group&&!to.retiredAt&&!current[to.id])out.push({from,to});
+ return out;
+}
+
 /** Every record of one edition, newest first, as lines for the details panel: {id, kind, url, text}. */
 export function postHistory(rows,{workId,locale='zh-CN'}={},byId={}){
  const mine=(Array.isArray(rows)?rows:[]).filter(row=>row?.workId===workId&&(row.locale||'zh-CN')===locale);

@@ -64,7 +64,7 @@ test('each option is counted with every other facet applied but its own',()=>{
 test('stored or hand-built filters are cleaned, and an inverted range is put the right way round',()=>{
  assert.deepEqual(normalizeFilter(null),emptyFilter());
  assert.deepEqual(normalizeFilter({status:'nope',locale:'fr',sections:['a','a',3],writers:'x',from:'2026-11-10',to:'2026-11-01'}),
-  {stages:['draft','published'],status:'all',locale:'zh-CN',types:[],topicStates:[],postTags:[],cardVariants:[],spaces:[],sections:['a'],agents:[],models:[],machines:[],range:'',from:'2026-11-01',to:'2026-11-10'});
+  {stages:['draft','published'],status:'all',locale:'zh-CN',types:[],topicStates:[],postTags:[],withoutTags:[],cardVariants:[],spaces:[],sections:['a'],agents:[],models:[],machines:[],range:'',from:'2026-11-01',to:'2026-11-10'});
  assert.deepEqual(normalizeFilter({from:'11/01/2026'}).from,'');
 });
 
@@ -193,4 +193,20 @@ test('topics and works share one list; the stage facet chooses topics, drafts or
  assert.deepEqual(normalizeFilter({}).stages,['draft','published'],'a filter kept by an earlier version shows works');
  assert.deepEqual(normalizeFilter({stages:['topic','nope']}).stages,['topic']);
  assert.deepEqual(STAGES,['topic','draft','published']);
+});
+
+test('works can be listed by a tag they do not carry, alone or beside one they do',()=>{
+ const tagged=[{title:'both',locale:'zh-CN',postTags:{sent:{},cards:{}}},{title:'sent',locale:'zh-CN',postTags:{sent:{}}},{title:'none',locale:'zh-CN',postTags:{}},{title:'topic',kind:'topic',locale:'zh-CN'}];
+ const shown=f=>tagged.filter(item=>matches(item,f,{})).map(item=>item.title);
+ assert.deepEqual(shown({...emptyFilter(),withoutTags:['cards']}),['sent','none'],'a work with no tag at all does not carry it either');
+ assert.deepEqual(shown({...emptyFilter(),postTags:['sent'],withoutTags:['cards']}),['sent'],'sent, and its cards not yet');
+ assert.deepEqual(shown({...emptyFilter(),stages:['topic','draft','published'],withoutTags:['cards']}),['sent','none','topic']);
+ const filter=toggled({...emptyFilter(),postTags:['sent','cards']},'withoutTags','cards');
+ assert.deepEqual([filter.postTags,filter.withoutTags],[['sent'],['cards']],'a tag is asked for or left out, not both');
+ assert.deepEqual(toggled(filter,'postTags','cards').withoutTags,[],'and asking for it again takes it out of the other side');
+ assert.equal(narrowedBy(filter),2);
+ assert.deepEqual(activeChips(filter,{tagName:id=>({sent:'文章已发',cards:'贴图已发'})[id]}).map(c=>c.text),['文章已发','没挂 贴图已发']);
+ assert.deepEqual(withoutChip(filter,{facet:'withoutTags',value:'cards'}).withoutTags,[]);
+ assert.deepEqual(normalizeFilter({withoutTags:['none','x','x']}).withoutTags,['x'],'"no tag" has no opposite');
+ assert.equal(facetCounts(tagged,{...emptyFilter(),withoutTags:['cards']},()=>({})).postTags.get('sent'),1,'counts are of the works still listed');
 });

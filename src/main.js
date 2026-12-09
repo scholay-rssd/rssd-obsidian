@@ -8,7 +8,7 @@ import {deviceLogin} from './device-login.mjs';
 import {SyncEngine} from './sync-engine.mjs';
 import {installTopicPool,poolSettingRows,isPoolVault,isCenterVault,POOL_DEFAULTS} from './pool-plugin.mjs';
 import {latestPublications,publicationOf} from './publications.mjs';
-import {POST_PLATFORMS,OUTPUT_DESTINATION,NOT_TAGGED,postTarget,manifestHash,queuePost,sendQueued,spacePostState,tagsById,editionTags,tagChips,tagReminder,tagChanges,tagName,tagIcon,postTag,postTagGroups,postHistory} from './external-posts.mjs';
+import {POST_PLATFORMS,OUTPUT_DESTINATION,NOT_TAGGED,postTarget,manifestHash,queuePost,sendQueued,spacePostState,tagsById,editionTags,tagChips,tagReminder,tagChanges,batchChosen,tagSwaps,tagName,tagIcon,postTag,postTagGroups,postHistory} from './external-posts.mjs';
 import {readCardIndex,cloudCardOf,cloudCardPagePath,layoutMediaIds} from './cloud-cards.mjs';
 import {rasterLayout,pictureToPng} from './cloud-card-raster.mjs';
 import {StagedSyncEngine} from './staged-sync-engine.mjs';
@@ -226,6 +226,13 @@ const TITLE_STYLE=`
 .rssd-filter-option-count{color:var(--text-faint);font-variant-numeric:tabular-nums}.rssd-filter-option.is-empty{color:var(--text-faint)}
 .rssd-filter-dates{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;margin-top:6px}.rssd-filter-dates input{width:100%;font-size:var(--font-ui-smaller)}
 .rssd-filter-subtitle{margin:6px 0 2px;color:var(--text-faint);font-size:var(--font-ui-smaller)}.rssd-filter-title+.rssd-filter-subtitle{margin-top:0}
+.rssd-filter-panel button.rssd-filter-without{flex:0 0 auto;height:auto;padding:0 6px;border:1px solid var(--background-modifier-border);border-radius:999px;background:none;box-shadow:none;color:var(--text-faint);font-size:10px;line-height:1.5;cursor:pointer}
+.rssd-filter-panel button.rssd-filter-without.is-active{border-color:var(--text-error);background:none;color:var(--text-error)}
+.rssd-filter-panel button.rssd-filter-batch{width:100%;height:auto;margin-top:8px;padding:3px 8px;font-size:var(--font-ui-smaller)}
+.rssd-tag-batch-row{display:flex;align-items:center;gap:8px;padding:3px 0}.rssd-tag-batch-row>span:nth-child(2){flex:1 1 auto;min-width:0}
+.rssd-tag-batch-row .rssd-filter-segments{flex:0 0 auto}.rssd-tag-batch button.rssd-filter-segment{flex:0 0 auto;height:auto;padding:2px 10px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);cursor:pointer}
+.rssd-tag-batch button.rssd-filter-segment.is-active{background:var(--interactive-accent);color:var(--text-on-accent)}
+.rssd-tag-batch-summary{margin:var(--size-4-3) 0;padding:var(--size-4-2);border-radius:var(--radius-s);background:var(--background-secondary);font-size:var(--font-ui-small)}.rssd-tag-batch-warning{color:var(--text-warning)}
 .rssd-works-tagged{cursor:pointer}.rssd-works-tagged:hover,.rssd-works-tagged.is-filtering{color:var(--interactive-accent)}
 .rssd-tag-picker-work{margin:0 0 var(--size-4-2);font-weight:var(--font-semibold)}
 .rssd-filter-note{margin-top:4px;color:var(--text-faint);font-size:var(--font-ui-smaller)}
@@ -416,6 +423,56 @@ class TagPickerModal extends Modal{
   new Setting(contentEl).addButton(b=>b.setButtonText('取消').onClick(()=>this.close())).addButton(b=>b.setButtonText('保存').setCta().onClick(()=>void submit()));
   // Read the list again, so a tag a colleague made a minute ago is there.
   void plugin.refreshPostTags(target.workspaceId).then(changed=>{if(changed&&this.contentEl.isConnected)draw();});
+ }
+ onClose(){this.contentEl.empty();}
+}
+
+// Tags for several works at once: the works the Works list shows now. Each tag is left alone, put on or taken off;
+// a work that already matches is not touched, and one the Center does not have yet is skipped. Nothing is sent until
+// the button is pressed, and the summary says how many works it will change.
+// How many records a change to several works queues before it sends them (the queue keeps QUEUE_LIMIT).
+const TAG_BATCH=40;
+class TagBatchModal extends Modal{
+ constructor(app,plugin,files,{narrowed=true,done=()=>{}}={}){super(app);this.plugin=plugin;this.files=files;this.narrowed=narrowed;this.done=done;}
+ onOpen(){
+  const {contentEl}=this,plugin=this.plugin,files=this.files;
+  contentEl.addClass('rssd-tag-batch');
+  contentEl.createEl('h3',{text:'批量挂外发标签'});
+  contentEl.createEl('p',{text:'对作品列表现在列出的 '+files.length+' 篇生效。每个标签选“挂上”或“去掉”，不选就不动。'});
+  if(!this.narrowed)contentEl.createEl('p',{cls:'rssd-tag-batch-warning',text:'现在没有任何筛选：这是这种语言的全部作品。'});
+  const byId=plugin.allPostTags(),choice=new Map(),list=contentEl.createDiv(),summary=contentEl.createDiv({cls:'rssd-tag-batch-summary'});
+  const plan=()=>({add:[...choice].filter(([,v])=>v==='add').map(([id])=>id),remove:[...choice].filter(([,v])=>v==='remove').map(([id])=>id)});
+  let run;
+  const say=()=>{
+   const {add,remove}=plan(),names=ids=>ids.map(id=>'“'+tagName(byId[id])+'”').join('、');
+   summary.empty();
+   if(!add.length&&!remove.length){summary.setText('还没有选标签。');run?.setDisabled(true);return;}
+   const count=plugin.countTagChanges(files,{add,remove});
+   summary.createDiv({text:[add.length?'挂上 '+names(add):'',remove.length?'去掉 '+names(remove):''].filter(Boolean).join('；')+'。'});
+   summary.createDiv({text:count.changed+' 篇会有变化'+(count.untouched?'，'+count.untouched+' 篇已经是这样':'')+(count.skipped?'，'+count.skipped+' 篇还没存到 Center，会跳过':'')+'。'});
+   run?.setDisabled(!count.changed);run?.setButtonText(count.changed?'给 '+count.changed+' 篇执行':'执行');
+  };
+  for(const group of postTagGroups(Object.values(byId))){
+   list.createEl('h4',{text:group.group||'未分组'});
+   for(const tag of group.tags){
+    const row=list.createDiv({cls:'rssd-tag-batch-row'});setIcon(row.createSpan({cls:'rssd-tag-icon'}),tagIcon(tag));row.createSpan({text:tag.text});
+    const seg=row.createDiv({cls:'rssd-filter-segments'}),buttons={};
+    for(const [id,label] of [['add','挂上'],['remove','去掉']]){
+     const b=buttons[id]=seg.createEl('button',{cls:'rssd-filter-segment',text:label});b.setAttribute('aria-pressed','false');
+     b.addEventListener('click',()=>{const on=choice.get(tag.id)===id;if(on)choice.delete(tag.id);else choice.set(tag.id,id);for(const [key,el] of Object.entries(buttons)){const active=choice.get(tag.id)===key;el.toggleClass('is-active',active);el.setAttribute('aria-pressed',String(active));}say();});
+    }
+   }
+  }
+  new Setting(contentEl).addButton(b=>b.setButtonText('取消').onClick(()=>this.close())).addButton(b=>{run=b;b.setButtonText('执行').setCta().onClick(async()=>{
+   b.setDisabled(true);
+   try{
+    const result=await plugin.setPostTagsOfMany(files,plan(),(at,of)=>summary.setText('正在处理 '+at+' / '+of+'…'));
+    const told=result.refused?'还有 '+result.waiting+' 条外发记录没发到 Center。先联网把它们发完，再批量挂标签。':
+     '已改 '+result.changed+' 篇'+(result.skipped?'，跳过 '+result.skipped+' 篇':'')+(result.stopped?'；Center 连不上，后面的 '+result.left+' 篇没有动':'')+(result.waiting?'；'+result.waiting+' 条记录还在等待发到 Center':'')+'。';
+    new Notice(told,result.stopped||result.refused?12000:6000);this.done();this.close();
+   }catch(error){new Notice('没有完成：'+(error?.message||error),10000);b.setDisabled(false);}
+  });});
+  say();
  }
  onClose(){this.contentEl.empty();}
 }
@@ -1029,6 +1086,41 @@ export default class RssdPlugin extends Plugin{
   await this.saveSettings().catch(()=>{});this.redrawWorks();
   await this.flushExternalPosts();
   return values.length;
+ }
+ /** What a change to several works would do, without doing it: {changed, untouched, skipped} works. */
+ countTagChanges(files,plan){
+  const out={changed:0,untouched:0,skipped:0};
+  for(const file of files){
+   const target=this.postTarget(file);if(!target){out.skipped++;continue;}
+   const now=this.tagsOfFile(file),change=tagChanges(now,batchChosen(now,plan),this.postTagsById(target.workspaceId));
+   out[change.add.length||change.remove.length?'changed':'untouched']++;
+  }
+  return out;
+ }
+ /**
+  * Put tags on and take tags off several works: `add` and `remove` are tag IDs. Records go to the Center a few
+  * works at a time, so the queue (which keeps a limited number) never holds more than one batch; when the Center
+  * stops taking them the rest of the works are left alone. It does not start while older records still wait.
+  * Returns {changed, untouched, skipped, left, waiting, stopped, refused}.
+  */
+ async setPostTagsOfMany(files,plan,progress=()=>{}){
+  const out={changed:0,untouched:0,skipped:0,left:0,waiting:0,stopped:false,refused:false},queue=()=>this.settings.externalPostQueue?.length||0;
+  const flush=async()=>{await this.saveSettings().catch(()=>{});await this.flushExternalPosts();return !queue();};
+  if(queue()&&!await flush()){out.refused=true;out.waiting=queue();return out;}
+  let pending=0;
+  for(const [index,file] of files.entries()){
+   progress(index,files.length);
+   const target=this.postTarget(file);if(!target){out.skipped++;continue;}
+   const now=this.tagsOfFile(file),change=tagChanges(now,batchChosen(now,plan),this.postTagsById(target.workspaceId));
+   const values=[...change.add.map(tagId=>({kind:'tagged',tagId})),...change.remove.map(tagId=>({kind:'untagged',tagId}))];
+   if(!values.length){out.untouched++;continue;}
+   for(const value of values)queuePost(this.settings,{...target,requestKey:crypto.randomUUID(),...value});
+   out.changed++;pending+=values.length;
+   if(pending>=TAG_BATCH){pending=0;if(!await flush()){out.stopped=true;out.left=files.length-index-1;break;}}
+  }
+  if(pending)await flush();
+  out.waiting=queue();this.redrawWorks();
+  return out;
  }
  /** Add a tag to the shared list (needs the Center). Returns the tag, which may be one already in use with these words. */
  async createPostTag(space,{text,group,platform}){
@@ -1991,10 +2083,13 @@ class WorksFilterPanel{
    if(!parent)return;
    const listed=entries.filter(({value,count})=>every||count||f[facet].includes(value));
    if(!listed.length)note(parent,'现在的筛选下没有可选的项。');
-   for(const {value,name,count} of listed){
+   for(const {value,name,count,without} of listed){
     const row=parent.createEl('label',{cls:'rssd-filter-option'+(count?'':' is-empty')}),box=row.createEl('input',{type:'checkbox'});
     box.checked=f[facet].includes(value);box.dataset.key=facet+':'+value;box.addEventListener('change',()=>set(toggled(view.filterState,facet,value)));
-    row.createSpan({cls:'rssd-filter-option-name',text:name});row.createSpan({cls:'rssd-filter-option-count',text:String(count)});
+    row.createSpan({cls:'rssd-filter-option-name',text:name});
+    // A facet with an opposite (tags): a second control leaves out the works that carry this value.
+    if(without){const off=f[without].includes(value),b=row.createEl('button',{cls:'rssd-filter-without'+(off?' is-active':''),text:'不含'});b.dataset.key=without+':'+value;b.setAttribute('aria-pressed',String(off));b.setAttribute('aria-label',off?'现在不列出挂着“'+name+'”的作品，点一下取消':'不列出挂着“'+name+'”的作品');b.addEventListener('click',event=>{event.preventDefault();set(toggled(view.filterState,without,value));});}
+    row.createSpan({cls:'rssd-filter-option-count',text:String(count)});
    }
   };
   // Filters kept by name, to use again; the language on screen stays as it is.
@@ -2046,19 +2141,21 @@ class WorksFilterPanel{
   if(topics&&f.stages.includes('topic')||f.topicStates.length)options(group('topicStates','选题状态',f.topicStates.length),'topicStates',Object.entries(TOPIC_STATE_LABELS).map(([value,name])=>({value,name,count:c.topicStates.get(value)||0})));
   // External-post tags under their groups, as the picker shows them, then "none". A tag is named by its own words;
   // the platform is added when the group does not already say it. A tag chosen before but no longer listed stays.
-  const tags=view.plugin.allPostTags(),tagBox=group('postTags','外发标签',f.postTags.length);
+  const tags=view.plugin.allPostTags(),tagBox=group('postTags','外发标签',f.postTags.length+f.withoutTags.length);
   if(tagBox){
    const count=id=>c.postTags.get(id)||0;let any=false;
    for(const g of postTagGroups(Object.values(tags),{all:true})){
-    const entries=g.tags.filter(tag=>count(tag.id)||f.postTags.includes(tag.id)).map(tag=>{const platform=POST_PLATFORMS[tag.platform]?.label;return {value:tag.id,name:tag.text+(platform&&platform!==g.group?' · '+platform:''),count:count(tag.id)};});
+    const entries=g.tags.filter(tag=>count(tag.id)||f.postTags.includes(tag.id)||f.withoutTags.includes(tag.id)).map(tag=>{const platform=POST_PLATFORMS[tag.platform]?.label;return {value:tag.id,name:tag.text+(platform&&platform!==g.group?' · '+platform:''),count:count(tag.id),without:'withoutTags'};});
     if(!entries.length)continue;any=true;
-    tagBox.createDiv({cls:'rssd-filter-subtitle',text:g.retired?'已停用':g.group||'未分组'});options(tagBox,'postTags',entries);
+    tagBox.createDiv({cls:'rssd-filter-subtitle',text:g.retired?'已停用':g.group||'未分组'});options(tagBox,'postTags',entries,true);
    }
-   const gone=f.postTags.filter(id=>id!==NOT_TAGGED&&!tags[id]);
-   if(gone.length){any=true;options(tagBox,'postTags',gone.map(value=>({value,name:'已删除的标签',count:count(value)})));}
+   const gone=[...f.postTags,...f.withoutTags].filter(id=>id!==NOT_TAGGED&&!tags[id]);
+   if(gone.length){any=true;options(tagBox,'postTags',gone.map(value=>({value,name:'已删除的标签',count:count(value),without:'withoutTags'})),true);}
    if(any)tagBox.createDiv({cls:'rssd-filter-subtitle',text:'其他'});
    options(tagBox,'postTags',[{value:NOT_TAGGED,name:'没有外发标签',count:count(NOT_TAGGED)}],true);
    // Where tags come from, for someone who has not put one on yet.
+   // Tags go on several works at once from here: the works listed now, in the language on screen.
+   if(!Platform.isMobile&&Object.keys(tags).length){const many=tagBox.createEl('button',{cls:'rssd-filter-batch',text:'给列出的 '+view.listedWorks().length+' 篇批量挂标签…'});many.dataset.key='batch';many.disabled=!view.listedWorks().length;many.addEventListener('click',()=>view.tagListed());}
    if(!any)note(tagBox,(Object.keys(tags).length?'现在列出的作品都还没挂标签。':'标签清单还是空的。')+'在作品上点右键，选“外发标签…”，可以挂上已有的标签，也可以新建。挂上以后，点卡片上的标签就能按它筛选。');
   }
   options(group('cardVariants','卡片版本',f.cardVariants.length),'cardVariants',Object.entries(CARD_VARIANTS).map(([value,name])=>({value,name,count:c.cardVariants.get(value)||0})));
@@ -2269,7 +2366,7 @@ class WorksView extends ItemView{
   const inLanguage=every.filter(work=>(work.locale==='en'?'en':'zh-CN')===f.locale);
   this.unreadWriters=inLanguage.filter(work=>work.kind!=='topic'&&Number.isSafeInteger(Number(work.version))&&Number(work.version)>=1&&this.writerFor(work)===undefined).length;
   // One list in the chosen order (newest first by the work's own date unless changed); the section is a label on each work.
-  const shown=sorted(inLanguage.filter(work=>matches(work,dated,{...context(work),query:this.query})),this.sort);
+  const shown=this.matched=sorted(inLanguage.filter(work=>matches(work,dated,{...context(work),query:this.query})),this.sort);
   this.contentEl.toggleClass('is-english',f.locale==='en');this.pairs=this.editionIndex();
   this.markFilter();this.panel?.draw();
   this.list.empty();this.list.toggleClass('is-cards',this.layout==='cards');this.shown.clear();
@@ -2416,14 +2513,42 @@ class WorksView extends ItemView{
  }
  // Not named open(): that is Obsidian's own method for starting a view, and replacing it stops the view from ever opening.
  async openWork(file){await this.plugin.openWorkFile(file);this.mark();}
- /** The menu of a work in the list: its external-post tags, without opening the work first. Not on mobile, where
-  * the plug-in is read-only. */
+ /**
+  * The menu of a work in the list, for its external-post tags without opening the work: swap a tag it carries for
+  * another of the same group, tick or untick any tag, open the picker (for a link or a new tag), or tag every work
+  * listed. Not on mobile, where the plug-in is read-only.
+  */
  workMenu(event,work){
   if(Platform.isMobile)return;
   event.preventDefault();
-  const menu=new Menu(),carried=Object.keys(work.postTags||{}).length;
-  menu.addItem(item=>item.setTitle(carried?'外发标签（已挂 '+carried+' 个）…':'外发标签…').setIcon('tags').onClick(()=>this.plugin.tagWork(work.file)));
+  const plugin=this.plugin,file=work.file,menu=new Menu(),target=plugin.postTarget(file);
+  if(target){
+   const now=plugin.tagsOfFile(file),byId=plugin.postTagsById(target.workspaceId),carried=Object.keys(now);
+   const apply=async chosen=>{try{if(await plugin.setPostTags(file,chosen))new Notice('外发标签已更新：'+work.title,4000);}catch(error){new Notice('没有保存：'+(error?.message||error),8000);}};
+   const swaps=tagSwaps(now,byId);
+   // Few enough to read at a glance; otherwise ticking below does the same in two steps.
+   if(swaps.length&&swaps.length<=6){
+    menu.addItem(item=>item.setTitle('换标签').setIsLabel(true));
+    for(const {from,to} of swaps)menu.addItem(item=>item.setTitle('“'+from.text+'”换成“'+to.text+'”').setIcon(tagIcon(to)).onClick(()=>void apply([...carried.filter(id=>id!==from.id),to.id])));
+    menu.addSeparator();
+   }
+   for(const group of postTagGroups(Object.values(byId).filter(tag=>!tag.retiredAt||now[tag.id]),{all:true})){
+    menu.addItem(item=>item.setTitle(group.retired?'已停用':group.group||'未分组').setIsLabel(true));
+    for(const tag of group.tags)menu.addItem(item=>item.setTitle(tag.text).setChecked(!!now[tag.id]).onClick(()=>void apply(now[tag.id]?carried.filter(id=>id!==tag.id):[...carried,tag.id])));
+   }
+   menu.addSeparator();
+  }
+  menu.addItem(item=>item.setTitle('外发标签（加链接、新建标签）…').setIcon('tags').onClick(()=>plugin.tagWork(file)));
+  const listed=this.listedWorks().length;
+  if(listed>1)menu.addItem(item=>item.setTitle('给列出的 '+listed+' 篇批量挂标签…').setIcon('list-checks').onClick(()=>this.tagListed()));
   menu.showAtMouseEvent(event);
+ }
+ /** The works the list shows now (every page of it), without the topics: what a change to several works applies to. */
+ listedWorks(){return (this.matched||[]).filter(work=>work.kind!=='topic');}
+ tagListed(){
+  if(Platform.isMobile)return;
+  const works=this.listedWorks();if(!works.length){new Notice('现在没有列出作品。');return;}
+  new TagBatchModal(this.app,this.plugin,works.map(work=>work.file),{narrowed:narrowedBy(this.filterState)>0||!!this.query.trim()}).open();
  }
  /** Highlight the work open in the editor. */
  mark(){
