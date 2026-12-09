@@ -53,3 +53,41 @@ test('the Center client reaches the annotation endpoints',async()=>{
  assert.equal(requests[0].url,'https://center.example.org/api/rssd/v1/annotations/target?workspaceId=pets&articleId=news-one&locale=zh-CN');
  assert.deepEqual([requests[1].method,requests[1].url],['POST','https://center.example.org/api/rssd/v1/annotations']);
 });
+
+test('which works wait for annotation: published, not a record, and not yet answered under the current form',async()=>{
+ const {spaceAnnotationState,withAnnotated,annotationStatus,nextToAnnotate}=await import('../src/annotation-model.mjs');
+ const state=spaceAnnotationState('2',[
+  {annotatorKind:'person',formVersion:'2',workId:'w1',locale:'zh-CN',revision:3},
+  {annotatorKind:'person',formVersion:'2',workId:'w1',locale:'zh-CN',revision:3},
+  {annotatorKind:'model',formVersion:'2',workId:'w2',locale:'zh-CN',revision:1},
+  {annotatorKind:'person',formVersion:'1',workId:'w3',locale:'zh-CN',revision:1},
+  {annotatorKind:'person',formVersion:'2',workId:'w4',revision:2},
+ ]);
+ assert.deepEqual(state,{formVersion:'2',done:{'w1|zh-CN':[3],'w4|zh-CN':[2]}});
+ assert.equal(annotationStatus(state,{workId:'w1',publishedVersion:3}),'done');
+ assert.equal(annotationStatus(state,{workId:'w1',publishedVersion:4}),'todo','a newer published revision waits again');
+ assert.equal(annotationStatus(state,{workId:'w1',locale:'en',publishedVersion:3}),'todo');
+ assert.equal(annotationStatus(state,{workId:'w2',publishedVersion:1}),'todo','a model\'s answers are not the person\'s');
+ assert.equal(annotationStatus(state,{workId:'w3',publishedVersion:1}),'todo','answers to an older form do not count');
+ for(const work of [{workId:'w5'},{workId:'w5',publishedVersion:0},{publishedVersion:2},{workId:'w5',publishedVersion:2,kind:'year'}])assert.equal(annotationStatus(state,work),'');
+ assert.equal(annotationStatus(undefined,{workId:'w1',publishedVersion:3}),'','a space whose annotations were not read is not sorted');
+ const after=withAnnotated(state,{workId:'w2',locale:'zh-CN',revision:1,formVersion:'2'});
+ assert.equal(annotationStatus(after,{workId:'w2',publishedVersion:1}),'done');assert.equal(annotationStatus(state,{workId:'w2',publishedVersion:1}),'todo');
+ assert.equal(withAnnotated(state,{workId:'w2',revision:1,formVersion:'3'}),state);
+ const works=[{key:'a',annotation:'todo'},{key:'b',annotation:'done'},{key:'c',annotation:''},{key:'d',annotation:'todo'}];
+ assert.equal(nextToAnnotate(works,'a').key,'d');assert.equal(nextToAnnotate(works,'d').key,'a','goes round to the top');
+ assert.equal(nextToAnnotate(works,'b').key,'d');assert.equal(nextToAnnotate(works,'zz').key,'a');
+ assert.equal(nextToAnnotate([{key:'a',annotation:'todo'},{key:'b',annotation:'done'}],'a'),null);assert.equal(nextToAnnotate([],'a'),null);
+});
+
+test('the Works filter narrows to 待标注 or 已标注',async()=>{
+ const f=await import('../src/works-filter.mjs');
+ const works=[{title:'a',annotation:'todo',publishedVersion:1,version:1},{title:'b',annotation:'done',publishedVersion:1,version:1},{title:'c',annotation:'',version:1}];
+ const todo=f.toggled(f.emptyFilter(),'annotation','todo');
+ assert.deepEqual(works.filter(work=>f.matches(work,todo)).map(work=>work.title),['a']);
+ assert.equal(f.narrowedBy(todo),1);assert.deepEqual(f.activeChips(todo).map(chip=>chip.text),['待标注']);
+ assert.deepEqual(f.withoutChip(todo,{facet:'annotation',value:'todo'}).annotation,[]);
+ const counts=f.facetCounts(works,todo,()=>({}));
+ assert.deepEqual([counts.annotation.get('todo'),counts.annotation.get('done')],[1,1],'the other option is still counted');
+ assert.deepEqual(f.normalizeFilter({annotation:['todo','nope']}).annotation,['todo']);assert.deepEqual(f.normalizeFilter({}).annotation,[]);
+});

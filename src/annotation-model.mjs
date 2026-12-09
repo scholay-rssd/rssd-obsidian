@@ -40,3 +40,45 @@ export function unavailableReason(error){
  if(error?.code==='not_found')return 'Center 上找不到这篇作品。';
  return null;
 }
+
+// Which works still wait for this person's annotation, for the Works filter and the "next" button.
+export const ANNOTATION_STATES=Object.freeze({todo:'待标注',done:'已标注'});
+/**
+ * What the plug-in keeps of one space, from the Center's form version and GET /annotations:
+ * {formVersion, done: {"workId|locale": [revision]}}. A device is shown a person's row for a revision only when it
+ * answered that revision as a person itself (its own row, or the others' beside it), so any person's row under the
+ * current form means this device has answered. Answers a model gave through this device do not count.
+ */
+export function spaceAnnotationState(formVersion,rows){
+ const done={};
+ for(const row of Array.isArray(rows)?rows:[]){
+  if(row?.annotatorKind!=='person'||row.formVersion!==formVersion||!row.workId||!Number.isSafeInteger(row.revision))continue;
+  const list=done[row.workId+'|'+(row.locale||'zh-CN')]??=[];if(!list.includes(row.revision))list.push(row.revision);
+ }
+ return {formVersion,done};
+}
+/** The state with one more answered revision (a sheet just submitted). */
+export function withAnnotated(state,{workId,locale='zh-CN',revision,formVersion}){
+ if(!state||!workId||!Number.isSafeInteger(revision)||(formVersion!==undefined&&formVersion!==state.formVersion))return state;
+ const key=workId+'|'+locale,list=state.done?.[key]||[];
+ return {...state,done:{...state.done,[key]:list.includes(revision)?list:[...list,revision]}};
+}
+/**
+ * Where one work stands: 'todo' (published, and this person has not answered the published revision), 'done', or ''
+ * when it is not something to annotate here: never published, a calendar, history or resource record, not linked to
+ * a Center work, or a space whose annotations are not read (`state` missing).
+ */
+export function annotationStatus(state,{workId,locale='zh-CN',publishedVersion,kind='news'}={}){
+ const revision=Number(publishedVersion)||0;
+ if(!state||!workId||revision<1||(kind||'news')!=='news')return '';
+ return state.done?.[workId+'|'+locale]?.includes(revision)?'done':'todo';
+}
+/**
+ * The work to annotate after `current`: the next 'todo' one in `works` (the order given), going round to the top;
+ * null when no other waits. Each work is {key, annotation}.
+ */
+export function nextToAnnotate(works,current){
+ const list=Array.isArray(works)?works:[],at=list.findIndex(work=>work.key===current);
+ for(let i=1;i<=list.length;i++){const work=list[(Math.max(at,-1)+i)%list.length];if(work.annotation==='todo'&&work.key!==current)return work;}
+ return null;
+}

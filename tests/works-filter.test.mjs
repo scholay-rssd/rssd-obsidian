@@ -64,7 +64,7 @@ test('each option is counted with every other facet applied but its own',()=>{
 test('stored or hand-built filters are cleaned, and an inverted range is put the right way round',()=>{
  assert.deepEqual(normalizeFilter(null),emptyFilter());
  assert.deepEqual(normalizeFilter({status:'nope',locale:'fr',sections:['a','a',3],writers:'x',from:'2026-11-10',to:'2026-11-01'}),
-  {stages:['draft','published'],status:'all',locale:'zh-CN',types:[],topicStates:[],postTags:[],withoutTags:[],cardVariants:[],spaces:[],sections:['a'],agents:[],models:[],machines:[],range:'',from:'2026-11-01',to:'2026-11-10'});
+  {stages:['draft','published'],status:'all',locale:'zh-CN',types:[],topicStates:[],postTags:[],withoutTags:[],cardVariants:[],annotation:[],spaces:[],sections:['a'],agents:[],models:[],machines:[],range:'',from:'2026-11-01',to:'2026-11-10'});
  assert.deepEqual(normalizeFilter({from:'11/01/2026'}).from,'');
 });
 
