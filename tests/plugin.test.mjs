@@ -155,24 +155,26 @@ test('reading uses the login Center without requiring the vault sync space',()=>
  assert.equal(p.readClient().origin,'https://center.example.org');
  p.settings.origin='https://another.example.org';assert.throws(()=>p.readClient(),/different Center/);
 });
-test('the layout is arranged once: the Works list on the left, RSSD tabs only next to the note, the right sidebar left to Obsidian',async()=>{
+test('the layout is arranged once: the Works list on the left, output tabs only next to the note, the work panel on the right',async()=>{
  const p=plugin(),config={propertiesInDocument:'visible'},right={},left={},root={};p.saveSettings=async()=>{};
  const leaf=(type,where,parent)=>({type,where,parent,detached:false,getRoot(){return this.where;},detach(){this.detached=true;}});
  const leaves=[leaf('rssd-preview',right),leaf('rssd-details',right),leaf('rssd-outline',right),leaf('backlink',right),leaf('outline',right),leaf('tag',left),leaf('file-explorer',left)];
- const works={setViewState:async state=>{works.state=state;}},revealed=[];
+ const works={setViewState:async state=>{works.state=state;}},revealed=[],pages=[];
+ const panel={view:{showPage:page=>pages.push(page)},setViewState:async state=>{panel.state=state;}};
  p.app.workspace={rightSplit:right,leftSplit:left,rootSplit:root,getLeftLeaf:split=>{assert.equal(split,false);return works;},getLeavesOfType:type=>leaves.filter(l=>l.type===type&&!l.detached),
-  getRightLeaf:()=>assert.fail('nothing is added to the right sidebar'),revealLeaf:l=>revealed.push(l)};
+  getRightLeaf:split=>{assert.equal(split,false);return panel;},revealLeaf:l=>revealed.push(l)};
  p.app.vault={getConfig:key=>config[key],setConfig:(key,value)=>{config[key]=value;}};
  assert.equal(await p.tidySidebar(),true);
  assert.deepEqual(leaves.filter(l=>l.detached).map(l=>l.type),['rssd-preview','rssd-details','rssd-outline']);
  assert.deepEqual(leaves.filter(l=>!l.detached).map(l=>l.type),['backlink','outline','tag','file-explorer'],'Obsidian\'s own tabs are left where they are');
- assert.deepEqual(revealed,[works]);assert.deepEqual(works.state,{type:'rssd-works',active:true},'the Works list opens in the left sidebar');
- assert.equal(config.propertiesInDocument,'hidden');assert.equal(p.settings.propertiesBefore,'visible');assert.equal(p.settings.layoutVersion,9);
+ assert.deepEqual(revealed,[works,panel]);assert.deepEqual(works.state,{type:'rssd-works',active:true},'the Works list opens in the left sidebar');
+ assert.deepEqual(panel.state,{type:'rssd-review-sidebar',active:true});assert.deepEqual(pages,['详情'],'whoever had Details or Outline open finds the work panel on its details page');
+ assert.equal(config.propertiesInDocument,'hidden');assert.equal(p.settings.propertiesBefore,'visible');assert.equal(p.settings.layoutVersion,10);
  assert.equal(await p.tidySidebar(),false,'arranged only once');
  await p.restoreProperties();assert.equal(config.propertiesInDocument,'visible');
  // A vault arranged by an earlier version keeps its properties choice.
  const earlier=plugin(),conf={propertiesInDocument:'visible'};earlier.saveSettings=async()=>{};earlier.settings.layoutVersion=4;
- earlier.app.workspace={rightSplit:right,leftSplit:left,rootSplit:root,getLeftLeaf:()=>({setViewState:async()=>{}}),getLeavesOfType:()=>[],revealLeaf:()=>{}};
+ earlier.app.workspace={rightSplit:right,leftSplit:left,rootSplit:root,getLeftLeaf:()=>({setViewState:async()=>{}}),getRightLeaf:()=>({setViewState:async()=>{}}),getLeavesOfType:()=>[],revealLeaf:()=>{}};
  earlier.app.vault={getConfig:key=>conf[key],setConfig:(key,value)=>{conf[key]=value;}};
  assert.equal(await earlier.tidySidebar(),true);assert.equal(conf.propertiesInDocument,'visible');
  const reader=plugin();reader.settings.workspaceId='';assert.equal(await reader.tidySidebar(),false);
@@ -181,14 +183,14 @@ test('tabs Obsidian has not loaded yet are named for their work too, even before
  const p=plugin(),work=Object.assign(new mock.TFile(),{path:'Works/one.md',extension:'md',basename:'one'}),texts=new Map();
  const header=name=>({setText:text=>texts.set(name,text)});
  const note={view:{},getViewState:()=>({type:'markdown',state:{file:'Works/one.md'}}),tabHeaderInnerTitleEl:header('note')};
- const article={view:{},tabHeaderInnerTitleEl:header('article')},details={view:{},tabHeaderInnerTitleEl:header('details')};
- p.app.workspace={getLeavesOfType:type=>({markdown:[note],'rssd-article':[article],'rssd-details':[details]})[type]||[],getActiveFile:()=>null,getMostRecentLeaf:()=>({view:{}})};
+ const article={view:{},tabHeaderInnerTitleEl:header('article')},cards={view:{},tabHeaderInnerTitleEl:header('cards')};
+ p.app.workspace={getLeavesOfType:type=>({markdown:[note],'rssd-article':[article],'rssd-cards':[cards]})[type]||[],getActiveFile:()=>null,getMostRecentLeaf:()=>({view:{}})};
  p.app.vault={getAbstractFileByPath:path=>path===work.path?work:null};
  p.app.metadataCache={getFileCache:file=>file===work?{frontmatter:{title:'生存分析如何读懂未完的随访',date:'2026-10-19'}}:null};
  p.refreshTitles();
- assert.deepEqual(Object.fromEntries(texts),{note:'10-19 生存分析如何读懂未完的随访',article:'Article · 生存分析如何读懂未完的随访',details:'Details · 生存分析如何读懂未完的随访'});
+ assert.deepEqual(Object.fromEntries(texts),{note:'10-19 生存分析如何读懂未完的随访',article:'Article · 生存分析如何读懂未完的随访',cards:'Cards · 生存分析如何读懂未完的随访'});
 });
-test('a list click keeps four tabs in one section and replaces the work inside them',async()=>{
+test('a list click keeps the note and both outputs in one section and replaces the work inside them',async()=>{
  const p=plugin(),root={},group={type:'tabs',children:[]},shown=[],revealed=[],leaves=[];
  const make=(type)=>{const leaf={type,parent:group,view:{getViewType:()=>leaf.type,show:async file=>shown.push(leaf.type+':'+file.basename)},getRoot:()=>root,detach(){leaf.detached=true;},setViewState:async state=>{leaf.type=state.type;},openFile:async file=>{leaf.type='markdown';leaf.view.file=file;}};group.children.push(leaf);leaves.push(leaf);return leaf;};
  const cards=make('rssd-cards');let front=cards;p.refreshTitles=()=>{};
@@ -199,18 +201,18 @@ test('a list click keeps four tabs in one section and replaces the work inside t
  const file=name=>Object.assign(new mock.TFile(),{path:'Works/'+name+'.md',extension:'md',basename:name});
  await p.openWorkFile(file('next'));
  const note=()=>leaves.find(leaf=>leaf.type==='markdown'&&!leaf.detached);
- assert.deepEqual(leaves.filter(leaf=>!leaf.detached).map(leaf=>leaf.type),['rssd-cards','markdown','rssd-article','rssd-outline','rssd-details']);
- assert.equal(note().view.file.basename,'next','the editable note opens beside the four views');
+ assert.deepEqual(leaves.filter(leaf=>!leaf.detached).map(leaf=>leaf.type),['rssd-cards','markdown','rssd-article']);
+ assert.equal(note().view.file.basename,'next','the editable note opens beside the two outputs');
  assert.equal(new Set(leaves.filter(leaf=>!leaf.detached).map(leaf=>leaf.parent)).size,1);
- assert.deepEqual(shown,['rssd-article:next','rssd-cards:next','rssd-outline:next','rssd-details:next']);
+ assert.deepEqual(shown,['rssd-article:next','rssd-cards:next']);
  assert.equal(revealed.at(-1),note(),'the note comes forward the first time');
  shown.length=0;await p.openWorkFile(file('later'));
- assert.equal(leaves.filter(leaf=>!leaf.detached).length,5,'a later choice does not add a tab');
+ assert.equal(leaves.filter(leaf=>!leaf.detached).length,3,'a later choice does not add a tab');
  assert.equal(note().view.file.basename,'later');
- assert.deepEqual(shown,['rssd-article:later','rssd-cards:later','rssd-outline:later','rssd-details:later']);
+ assert.deepEqual(shown,['rssd-article:later','rssd-cards:later']);
  assert.equal(revealed.at(-1),cards,'a view already in front stays in front once the note is open');
 });
-test('a list click opens four tabs in the editor tab bar and does not split out a new region',async()=>{
+test('a list click opens the outputs in the editor tab bar and does not split out a new region',async()=>{
  const p=plugin(),root={type:'split',children:[]},group={type:'tabs',children:[]};root.children.push(group);
  const leaves=[],parents=[];
  const empty={type:'empty',parent:group,view:{getViewType:()=>'empty'},getRoot:()=>root,openFile:async file=>{empty.type='markdown';empty.view.file=file;empty.view.getViewType=()=>'markdown';}};
@@ -220,14 +222,14 @@ test('a list click opens four tabs in the editor tab bar and does not split out 
  p.refreshTitles=()=>{};
  p.app.workspace={rootSplit:root,getMostRecentLeaf:asked=>asked===root||asked===undefined?empty:null,getActiveFile:()=>null,revealLeaf:leaf=>revealed.push(leaf),
   getLeavesOfType:type=>leaves.filter(leaf=>leaf.type===type&&!leaf.detached),
-  createLeafInParent:parent=>{parents.push(parent);assert.equal(parent,group,'the four views join the open tab bar');return make();},
+  createLeafInParent:parent=>{parents.push(parent);assert.equal(parent,group,'the outputs join the open tab bar');return make();},
   getLeaf:()=>assert.fail('asking for a leaf while the Works list is active opens another region'),
   createLeafBySplit:()=>assert.fail('a new region is not a tab')};
  await p.openWorkFile(Object.assign(new mock.TFile(),{path:'Works/next.md',extension:'md',basename:'next'}));
- assert.deepEqual(parents,[group,group,group,group]);
+ assert.deepEqual(parents,[group,group]);
  assert.equal(empty.type,'markdown');assert.equal(empty.view.file.basename,'next','the empty tab becomes the editable note');
  assert.equal(revealed.at(-1),empty);
- assert.deepEqual(leaves.filter(leaf=>!leaf.detached&&String(leaf.type).startsWith('rssd-')).map(leaf=>leaf.type),['rssd-article','rssd-cards','rssd-outline','rssd-details']);
+ assert.deepEqual(leaves.filter(leaf=>!leaf.detached&&String(leaf.type).startsWith('rssd-')).map(leaf=>leaf.type),['rssd-article','rssd-cards']);
 });
 test('views that an earlier click left in their own regions are gathered back into one tab bar',async()=>{
  const p=plugin(),root={type:'split',children:[]},group={type:'tabs',children:[]};root.children.push(group);
@@ -235,7 +237,7 @@ test('views that an earlier click left in their own regions are gathered back in
  const empty={type:'empty',parent:group,view:{getViewType:()=>'empty'},getRoot:()=>root,openFile:async file=>{empty.type='markdown';empty.view.file=file;}};
  group.children.push(empty);leaves.push(empty);
  const region=type=>{const leaf={type,parent:root,view:{getViewType:()=>type,show:async()=>{}},getRoot:()=>root,detach(){leaf.detached=true;},setViewState:async()=>{}};root.children.push(leaf);leaves.push(leaf);return leaf;};
- for(const type of ['rssd-article','rssd-cards','rssd-outline','rssd-details'])region(type);
+ for(const type of ['rssd-article','rssd-cards'])region(type);
  const make=()=>{const leaf={type:null,parent:group,view:{getViewType:()=>leaf.type,show:async()=>{}},getRoot:()=>root,detach(){leaf.detached=true;},setViewState:async state=>{leaf.type=state.type;}};group.children.push(leaf);leaves.push(leaf);made.push(leaf);return leaf;};
  p.refreshTitles=()=>{};
  p.app.workspace={rootSplit:root,getMostRecentLeaf:()=>empty,getActiveFile:()=>null,revealLeaf(){},
@@ -243,7 +245,7 @@ test('views that an earlier click left in their own regions are gathered back in
   createLeafInParent:parent=>{assert.equal(parent,group);return make();},
   getLeaf:()=>assert.fail('gathering must not open another region')};
  await p.openWorkFile(Object.assign(new mock.TFile(),{path:'Works/next.md',extension:'md',basename:'next'}));
- assert.equal(made.length,4);
+ assert.equal(made.length,2);
  assert.equal(leaves.filter(leaf=>leaf.parent===root&&!leaf.detached).length,0,'the old regions lose their views');
  assert.equal(new Set(leaves.filter(leaf=>String(leaf.type).startsWith('rssd-')&&!leaf.detached).map(leaf=>leaf.parent)).size,1);
 });
@@ -256,40 +258,44 @@ test('the panel finds the open work even while a sidebar tab has the focus',()=>
  p.app.workspace={getActiveFile:()=>null,getMostRecentLeaf:()=>null,getLeavesOfType:()=>[]};
  assert.equal(p.currentWork(),null);
 });
-test('a vault arranged by an earlier version only gets the Works list added on the left',async()=>{
+test('a vault arranged by an earlier version gets the Works list added on the left and the work panel on the right',async()=>{
  const p=plugin(),right={},left={},created=[];p.saveSettings=async()=>{};p.settings.layoutVersion=5;
  const old={type:'rssd-works',detached:false,getRoot:()=>right,detach(){this.detached=true;}};
+ const shownLeaves=[];
  p.app.workspace={rightSplit:right,leftSplit:left,getLeavesOfType:type=>type==='rssd-works'&&!old.detached?[old]:[],
-  getRightLeaf:()=>{created.push('right');return {setViewState:async()=>{}};},getLeftLeaf:()=>{created.push('left');return {setViewState:async()=>{}};},revealLeaf:()=>{}};
+  getRightLeaf:()=>{created.push('right');return {side:'right',setViewState:async()=>{}};},getLeftLeaf:()=>{created.push('left');return {side:'left',setViewState:async()=>{}};},revealLeaf:leaf=>shownLeaves.push(leaf.side)};
  p.app.vault={getConfig:()=>'hidden',setConfig:()=>{}};
- assert.equal(await p.tidySidebar(),true);assert.deepEqual(created,['left'],'no right-sidebar tabs are created');
- assert.equal(old.detached,true,'a Works view left elsewhere by an earlier version is moved');assert.equal(p.settings.layoutVersion,9);
+ assert.equal(await p.tidySidebar(),true);assert.deepEqual(created,['left','right']);assert.deepEqual(shownLeaves,['left'],'the work panel is added without being brought forward');
+ assert.equal(old.detached,true,'a Works view left elsewhere by an earlier version is moved');assert.equal(p.settings.layoutVersion,10);
 });
-test('RSSD tabs that earlier versions put in the right sidebar or a pane of their own are closed once; ones beside a note stay',async()=>{
- for(const version of [6,7,8]){
+test('RSSD tabs that earlier versions put in the right sidebar or a pane of their own are closed once; outputs beside a note stay',async()=>{
+ for(const version of [6,7,8,9]){
   const p=plugin(),right={},left={},root={},noteTabs={},ownPane={};p.saveSettings=async()=>{};p.settings.layoutVersion=version;
   const leaf=(type,where,parent)=>({type,where,parent,detached:false,getRoot(){return this.where;},detach(){this.detached=true;}});
   const leaves=[leaf('markdown',root,noteTabs),leaf('rssd-article',root,noteTabs),leaf('rssd-cards',root,ownPane),leaf('rssd-article',root,ownPane),
-   leaf('rssd-outline',right),leaf('rssd-details',right),leaf('backlink',right),leaf('rssd-works',left)];
+   leaf('rssd-outline',right),leaf('rssd-details',root,noteTabs),leaf('backlink',right),leaf('rssd-works',left)];
   p.app.workspace={rightSplit:right,leftSplit:left,rootSplit:root,getLeavesOfType:type=>leaves.filter(l=>l.type===type&&!l.detached),
-   getRightLeaf:()=>assert.fail('nothing is added to the right sidebar'),getLeftLeaf:()=>({setViewState:async()=>{}}),revealLeaf:()=>{}};
+   getRightLeaf:()=>({setViewState:async()=>{}}),getLeftLeaf:()=>({setViewState:async()=>{}}),revealLeaf:()=>{}};
   p.app.vault={getConfig:()=>'hidden',setConfig:()=>{}};
   assert.equal(await p.tidySidebar(),true);
+  // Outline and Details are closed wherever they were: they are pages of the work panel now.
   assert.deepEqual(leaves.map(l=>l.detached),[false,false,true,true,true,true,false,false],'from version '+version);
-  assert.equal(p.settings.layoutVersion,9);assert.equal(await p.tidySidebar(),false,'only once');
+  assert.equal(p.settings.layoutVersion,10);assert.equal(await p.tidySidebar(),false,'only once');
  }
 });
-test('the four center tabs open in the note\'s section, and an open one is shown where it is',async()=>{
- const p=plugin(),root={},group={type:'tabs',children:[]},work={extension:'md',path:'Works/one.md'},leaves=[],made=[],revealed=[];
+test('the output tabs open in the note\'s section, and details and the outline open the work panel on the right',async()=>{
+ const p=plugin(),root={},group={type:'tabs',children:[]},work={extension:'md',path:'Works/one.md'},leaves=[],made=[],revealed=[],pages=[];
+ const panel={type:'rssd-review-sidebar',view:{showPage:page=>pages.push(page)},setViewState:async state=>{panel.state=state;}};let panelOpen=false;
  const leaf=(type)=>{const l={type,parent:group,getRoot:()=>root,setViewState:async state=>{l.type=state.type;l.state=state;}};group.children.push(l);leaves.push(l);return l;};
  const note=leaf('markdown');note.view={file:work,getViewType:()=>'markdown'};
- p.app.workspace={rootSplit:root,getActiveFile:()=>work,getMostRecentLeaf:()=>null,getLeavesOfType:type=>leaves.filter(l=>l.type===type),
-  createLeafBySplit:()=>assert.fail('a tab never splits the editor area'),getRightLeaf:()=>assert.fail('nothing opens in the right sidebar'),
+ p.app.workspace={rootSplit:root,getActiveFile:()=>work,getMostRecentLeaf:()=>null,getLeavesOfType:type=>type==='rssd-review-sidebar'?(panelOpen?[panel]:[]):leaves.filter(l=>l.type===type),
+  createLeafBySplit:()=>assert.fail('a tab never splits the editor area'),getRightLeaf:()=>{assert.equal(panelOpen,false,'the panel is opened once');panelOpen=true;return panel;},
   createLeafInParent:(parent)=>{assert.equal(parent,group);made.push('tab');return leaf(null);},
   getLeaf:()=>assert.fail('a new view joins the open section'),revealLeaf:l=>revealed.push(l)};
  await p.openView('rssd-article');await p.openView('rssd-cards');await p.openDetails();await p.openOutline();await p.openView('rssd-article');
- assert.equal(made.length,4);
+ assert.equal(made.length,2);
  assert.equal(new Set(leaves.map(l=>l.parent)).size,1);
+ assert.deepEqual(pages,['详情','大纲']);assert.deepEqual(revealed.filter(l=>l===panel).length,2,'the panel is brought forward each time');
  assert.equal(revealed.at(-1).type,'rssd-article','an open tab is shown where it is, not opened again');
 });
 test('no view replaces Obsidian\'s own lifecycle methods',async()=>{
