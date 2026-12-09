@@ -67,7 +67,13 @@ const TITLE_STYLE=`
 /* Reading mode of a work note is a proofreading view: a page-width column, Chinese typography, clear heading
    steps, quiet citation numbers, references set apart, captions under pictures, the brand line marked, and a
    context line under the title. Editing mode and every other note keep the theme. */
-.rssd-work-note .markdown-reading-view{--file-line-width:680px}
+.rssd-work-note .markdown-reading-view{--file-line-width:680px;background:var(--background-secondary)}
+/* 校对 is a proof sheet, so it cannot be mistaken for the editor: a page on a desk, headed by what the proof is of.
+   The properties are not on the page; they are in the work panel's 详情. */
+.rssd-work-note .markdown-reading-view .markdown-preview-view{padding-top:28px}
+.rssd-work-note .markdown-reading-view .markdown-preview-sizer{box-sizing:content-box;margin-inline:auto;padding-top:44px;padding-inline:clamp(20px,6%,56px);background:var(--background-primary);border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.08),0 10px 28px rgba(0,0,0,.07)}
+.rssd-work-note .markdown-reading-view .metadata-container{display:none}
+.rssd-context .rssd-proof-badge{padding:0 7px;border-radius:3px;background:var(--interactive-accent);color:var(--text-on-accent);font-weight:var(--font-semibold);letter-spacing:.08em}
 .rssd-work-note .markdown-reading-view .markdown-preview-view{font-family:"PingFang SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",var(--font-text);line-height:1.8;letter-spacing:.01em}
 .rssd-work-note .markdown-reading-view p{margin-block:0 1em}
 .rssd-work-note .markdown-reading-view h1{font-size:1.65em;line-height:1.4;margin-block:.2em .4em}
@@ -818,6 +824,15 @@ export default class RssdPlugin extends Plugin{
    const date=fieldText(front.date);if(date)line.createSpan({text:date});
    let writer=null;try{const kept=this.app.loadLocalStorage?.(WRITERS_KEY)||{};writer=kept[space+':'+String(front['rssd-locale']||'zh-CN')+':'+String(front['rssd-id']||'')+':'+front['rssd-version']]||null;}catch{}
    const label=writerLabel(writer);if(label)line.createSpan({text:label+(writer?.machine?' · '+writer.machine:'')});
+   // What the proof is of: which version, and how much there is to read. Counted from the note as it is now.
+   line.prepend(createSpan({cls:'rssd-proof-badge',text:'校对稿'}));
+   const draft=Number(front['rssd-version'])||0,live=Number(front['rssd-published-version'])||0;
+   if(draft)line.createSpan({text:'稿件 v'+draft+(live?live===draft?' · 已发布':' · 网站是 v'+live:' · 未发布')});
+   const facts=line.createSpan();
+   void this.app.vault.cachedRead(file).then(text=>{
+    const counted=noteFacts(text,{origin}),pictures=(text.match(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g)||[]).length;
+    facts.setText([lengthText(counted.length,String(front['rssd-locale']||'zh-CN')),pictures+' 图',counted.references+' 条参考'].join(' · '));
+   },()=>facts.remove());
    title.after(line);
   }
   // A caption under each picture, from its alt text; a missing one is shown as missing.
