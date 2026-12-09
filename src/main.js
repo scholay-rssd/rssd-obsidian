@@ -20,6 +20,7 @@ import {readerCatalog,filterCatalog,readerArticle,MEDIA_HOST} from './reader.mjs
 import {workLabel,labelText,tabTitle} from './titles.mjs';
 import {agoText,cardChips,cardStatus,cardAttention,shortDate,mediaName,noteFacts,lengthText,writerOf,writerLabel,isBrandLine} from './work-cards.mjs';
 import {internalNotes,hasOpenChecks,runHistory,rowNotes,anchorMatches} from './private-notes.mjs';
+import {WORK_FORMS,formOf,formTarget,tabPlan} from './work-tabs.mjs';
 import {spaceAnnotationState,withAnnotated,annotationStatus,nextToAnnotate} from './annotation-model.mjs';
 import {ANNOTATION_LABELS,emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,STATUS_LABELS,CHECK_HINT,WORK_TYPE_LABELS,TOPIC_STATE_LABELS,DATE_RANGES,SORTS} from './works-filter.mjs';
 import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
@@ -66,7 +67,13 @@ const TITLE_STYLE=`
 /* Reading mode of a work note is a proofreading view: a page-width column, Chinese typography, clear heading
    steps, quiet citation numbers, references set apart, captions under pictures, the brand line marked, and a
    context line under the title. Editing mode and every other note keep the theme. */
-.rssd-work-note .markdown-reading-view{--file-line-width:680px}
+.rssd-work-note .markdown-reading-view{--file-line-width:680px;background:var(--background-secondary)}
+/* 校对 is a proof sheet, so it cannot be mistaken for the editor: a page on a desk, headed by what the proof is of.
+   The properties are not on the page; they are in the work panel's 详情. */
+.rssd-work-note .markdown-reading-view .markdown-preview-view{padding-top:28px}
+.rssd-work-note .markdown-reading-view .markdown-preview-sizer{box-sizing:content-box;margin-inline:auto;padding-top:44px;padding-inline:clamp(20px,6%,56px);background:var(--background-primary);border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.08),0 10px 28px rgba(0,0,0,.07)}
+.rssd-work-note .markdown-reading-view .metadata-container{display:none}
+.rssd-context .rssd-proof-badge{padding:0 7px;border-radius:3px;background:var(--interactive-accent);color:var(--text-on-accent);font-weight:var(--font-semibold);letter-spacing:.08em}
 .rssd-work-note .markdown-reading-view .markdown-preview-view{font-family:"PingFang SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",var(--font-text);line-height:1.8;letter-spacing:.01em}
 .rssd-work-note .markdown-reading-view p{margin-block:0 1em}
 .rssd-work-note .markdown-reading-view h1{font-size:1.65em;line-height:1.4;margin-block:.2em .4em}
@@ -93,7 +100,7 @@ const TITLE_STYLE=`
 .rssd-details-runs>summary{cursor:pointer;color:var(--text-muted);font-size:var(--font-ui-smaller);margin-top:6px}
 .rssd-context{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0 0 1.8em;color:var(--text-muted);font-family:var(--font-interface);font-size:var(--font-ui-smaller);line-height:1.6}
 .rssd-context-section{padding:0 6px;border-radius:3px;background:color-mix(in srgb,var(--rssd-section,var(--text-muted)) 14%,transparent);color:var(--rssd-section,var(--text-muted))}
-.rssd-work-note .inline-title,.rssd-work-note .view-header-title-parent,.rssd-work-note .view-header-title{display:none}
+.rssd-work-note .inline-title,.rssd-work-note .view-header-title-parent,.rssd-work-note .view-header-title,.rssd-work-output .view-header-title-parent,.rssd-work-output .view-header-title{display:none}
 .rssd-work-header{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--font-semibold);padding:0 var(--size-2-2)}
 /* Two rows: the views, then the chosen output's styles, its status, refresh and its action. */
 .rssd-preview-bar,.rssd-preview-controls{display:flex;align-items:center;gap:var(--size-4-2);padding:var(--size-4-1) var(--size-4-2);border-bottom:1px solid var(--background-modifier-border)}
@@ -102,14 +109,17 @@ const TITLE_STYLE=`
 /* Theme tabs are small squares in the section's own colour: tinted when idle, solid and raised when chosen.
    --rssd-accent is set from the open work's section. */
 .rssd-preview-controls{--rssd-accent:var(--interactive-accent);position:sticky;top:0;z-index:3;background:var(--background-primary)}
+/* In the tab's header: no bar of its own, and the title gives way before the styles do. */
+.rssd-preview-controls.is-in-header{position:static;flex:0 1 auto;min-width:0;gap:var(--size-4-2);padding:0;margin:0 var(--size-2-2) 0 var(--size-4-2);border:0;background:none;-webkit-app-region:no-drag}
+.rssd-preview-controls.is-in-header button.rssd-preview-tab{height:22px;font-size:var(--font-ui-smaller);white-space:nowrap}
+.rssd-preview-controls.is-in-header button.rssd-preview-tab.is-active{transform:none}
+.rssd-preview-controls.is-in-header .rssd-preview-info{display:none}
+.rssd-preview-controls.is-in-header .rssd-preview-actions{margin-left:0}
+/* In a narrow header the title gives way first (the tab already names the work), then the styles scroll. */
+.rssd-work-output .view-header-title-container{flex:1 1 0;min-width:0}
+.rssd-preview-controls.is-in-header .rssd-preview-styles{min-width:96px}
+.rssd-preview-controls.is-in-header .rssd-preview-actions,.rssd-preview-controls.is-in-header>button{flex:0 0 auto}
 /* In the status bar the controls are a compact row; another tab's controls take their place when it comes to the front. */
-.rssd-preview-slot{display:flex;align-items:center;padding:0 4px}
-.rssd-preview-slot .rssd-preview-controls{position:static;gap:var(--size-2-2);padding:0;border:0;background:none}
-.rssd-preview-slot .rssd-preview-controls button.rssd-preview-tab{height:18px;min-width:18px;padding:0 6px;font-size:var(--font-ui-smaller)}
-.rssd-preview-slot .rssd-preview-controls button.rssd-preview-tab.is-number{width:18px;padding:0}
-.rssd-preview-slot .rssd-preview-controls button.rssd-preview-tab.is-active{transform:none}
-.rssd-preview-slot .rssd-preview-controls .rssd-preview-info{display:none}
-.rssd-preview-slot button.rssd-preview-icon{padding:2px}.rssd-preview-slot button.rssd-preview-icon svg{width:14px;height:14px}
 .rssd-preview-controls button.rssd-preview-tab{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;height:24px;min-width:24px;padding:0 8px;margin:0;border:0;border-radius:5px;background:color-mix(in srgb,var(--rssd-accent) 12%,transparent);box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--rssd-accent) 22%,transparent);color:var(--rssd-accent);font-size:var(--font-ui-smaller);font-weight:var(--font-semibold);line-height:1;white-space:nowrap;cursor:pointer;transition:background .12s,box-shadow .12s,transform .12s}
 .rssd-preview-controls button.rssd-preview-tab.is-number{width:24px;padding:0;font-variant-numeric:tabular-nums}
 .rssd-preview-controls button.rssd-preview-tab:hover{background:color-mix(in srgb,var(--rssd-accent) 22%,transparent)}
@@ -123,8 +133,6 @@ const TITLE_STYLE=`
 .rssd-style-switch button.rssd-style-option.is-active{background:var(--rssd-accent);color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2),0 2px 6px color-mix(in srgb,var(--rssd-accent) 30%,transparent)}
 .rssd-style-switch button.rssd-style-option[aria-disabled="true"]{opacity:.35;background:none;cursor:not-allowed}
 .rssd-style-switch button.rssd-style-option:focus-visible{outline:2px solid var(--rssd-accent);outline-offset:1px}
-.rssd-preview-slot .rssd-style-switch button.rssd-style-option{width:22px;height:18px}
-.rssd-preview-slot .rssd-style-switch button.rssd-style-option svg{width:13px;height:13px}
 /* Cards keep their controls in the tab, so a wide style name can wrap instead of squeezing the status bar. */
 .rssd-preview-controls.is-in-pane{flex-wrap:wrap;row-gap:4px}
 .rssd-preview-controls.is-in-pane .rssd-preview-styles{flex-wrap:wrap;overflow:visible}
@@ -273,6 +281,14 @@ const TITLE_STYLE=`
    bottom corners are drawn separately in the tab colour, so the flash left square notches there. */
 .workspace-split.mod-root .workspace-tab-header.is-flashing{background-color:var(--tab-background-active)!important;color:var(--tab-text-color-focused-active);mix-blend-mode:normal;border-radius:var(--tab-radius-active);transition:none}
 .workspace-split.mod-root .workspace-tab-header.is-flashing:not(.is-active){background-color:transparent!important}
+/* One tab per work: an output tab behind another is folded away, and in front it stands in for its work's note. */
+.workspace-tab-header.rssd-tab-folded{display:none}
+/* The same switch at the start of the header of a work's three tabs: which form this is, and the way to the others. */
+.rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:2px;margin:0 var(--size-4-2) 0 var(--size-2-2);padding:2px;border-radius:7px;background:var(--background-modifier-hover);-webkit-app-region:no-drag}
+.rssd-form-switch button{display:inline-flex;align-items:center;gap:4px;flex:none;height:22px;padding:0 9px;margin:0;border:0;border-radius:5px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:22px;cursor:pointer}
+.rssd-form-switch button svg{width:13px;height:13px}
+.rssd-form-switch button:hover{color:var(--text-normal)}
+.rssd-form-switch button[aria-checked="true"]{background:var(--background-primary);color:var(--text-normal);font-weight:var(--font-semibold);box-shadow:0 1px 2px rgba(0,0,0,.14)}
 /* The left sidebar's tab icons are hidden: the ribbon switches between Files, Search and Works. */
 body.rssd-one-row .mod-left-split .workspace-tab-header-container-inner{display:none}
 body.rssd-one-row .mod-left-split .workspace-tab-header-container .workspace-tab-header-spacer{flex:1 1 auto}
@@ -550,7 +566,6 @@ export default class RssdPlugin extends Plugin{
   this.addCommand({id:'reader',name:'Read site articles online',callback:()=>this.openReader()});
   // The front Article or Cards tab shows its styles, refresh and copy here, in the status bar, rather than across
   // its top (desktop; mobile has no status bar and keeps them at the top).
-  if(!Platform.isMobile){this.previewSlot=this.addStatusBarItem();this.previewSlot.addClass('rssd-preview-slot');this.previewSlot.hide();}
   this.status=this.addStatusBarItem();this.setStatus(this.idleStatus());
   // The status item is the quick way in: reading, works, sync and login in one menu.
   this.status.addClass('mod-clickable');this.status.setAttribute('aria-label','RSSD');
@@ -592,6 +607,10 @@ export default class RssdPlugin extends Plugin{
   this.app.workspace.onLayoutReady(relabel);
   for(const event of ['changed','resolved'])this.registerEvent(this.app.metadataCache.on(event,relabel));
   for(const event of ['layout-change','file-open','active-leaf-change'])this.registerEvent(this.app.workspace.on(event,relabel));
+  // A work note's header has the controls for its forms (work-tabs.mjs).
+  this.app.workspace.onLayoutReady(()=>this.syncWorkTabs());
+  for(const event of ['layout-change','active-leaf-change'])this.registerEvent(this.app.workspace.on(event,()=>this.syncWorkTabs()));
+  this.register(()=>this.syncWorkTabs({restore:true}));
   for(const event of ['create','rename','delete'])this.registerEvent(this.app.vault.on(event,relabel));
   // First launch: one button logs in and opens the reader. Afterwards the reader opens from the ribbon.
   // Work details have a tab of their own; the properties block in the article is hidden once they are there.
@@ -806,6 +825,15 @@ export default class RssdPlugin extends Plugin{
    const date=fieldText(front.date);if(date)line.createSpan({text:date});
    let writer=null;try{const kept=this.app.loadLocalStorage?.(WRITERS_KEY)||{};writer=kept[space+':'+String(front['rssd-locale']||'zh-CN')+':'+String(front['rssd-id']||'')+':'+front['rssd-version']]||null;}catch{}
    const label=writerLabel(writer);if(label)line.createSpan({text:label+(writer?.machine?' · '+writer.machine:'')});
+   // What the proof is of: which version, and how much there is to read. Counted from the note as it is now.
+   line.prepend(createSpan({cls:'rssd-proof-badge',text:'校对稿'}));
+   const draft=Number(front['rssd-version'])||0,live=Number(front['rssd-published-version'])||0;
+   if(draft)line.createSpan({text:'稿件 v'+draft+(live?live===draft?' · 已发布':' · 网站是 v'+live:' · 未发布')});
+   const facts=line.createSpan();
+   void this.app.vault.cachedRead(file).then(text=>{
+    const counted=noteFacts(text,{origin}),pictures=(text.match(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g)||[]).length;
+    facts.setText([lengthText(counted.length,String(front['rssd-locale']||'zh-CN')),pictures+' 图',counted.references+' 条参考'].join(' · '));
+   },()=>facts.remove());
    title.after(line);
   }
   // A caption under each picture, from its alt text; a missing one is shown as missing.
@@ -1087,7 +1115,7 @@ export default class RssdPlugin extends Plugin{
  async openNextToAnnotate(file){
   const next=nextToAnnotate(this.annotationQueue(),file?.path);
   if(!next){new Notice('没有其他待标注的作品了。');return false;}
-  await this.app.workspace.getLeaf(false).openFile(next.file);return true;
+  await this.openWorkFile(next.file);return true;
  }
  redrawWorks(){for(const leaf of this.app.workspace?.getLeavesOfType?.('rssd-works')||[])leaf.view?.render?.();}
  /** Read one space's tag list again; true when it changed. */
@@ -1364,7 +1392,7 @@ export default class RssdPlugin extends Plugin{
    const work=restore?null:this.workLabel(this.currentWork());
    for(const [type,id] of SIDEBAR_VIEWS)for(const leaf of this.app.workspace.getLeavesOfType(type)){
     if(leaf.view instanceof LayoutPreview)continue;
-    const title=tabTitle(PREVIEW_TARGETS.find(target=>target.id===id).label,work);
+    const title=Platform.isMobile?tabTitle(PREVIEW_TARGETS.find(target=>target.id===id).label,work):labelText(work);
     if(title)leaf.tabHeaderInnerTitleEl?.setText(title);
    }
   }catch(error){console.error('RSSD titles',error);}
@@ -1847,12 +1875,71 @@ export default class RssdPlugin extends Plugin{
   this.settings.layoutVersion=10;await this.saveSettings();
   return true;
  }
- /** Show one of the four center tabs where it is, or open it beside the others. */
- async openView(type){
+ /**
+  * One tab per work, with the same header in each of its forms (work-tabs.mjs): the tab bar lists the work once,
+  * and the header has the switch between 编辑, 文章 and 卡片, then the work's date and title, then what that form
+  * alone needs. 文章 stands in for the note's reading mode, so the note's
+  * own reading-mode button is put away. Desktop only; `restore` undoes it, for unloading.
+  */
+ syncWorkTabs({restore=false}={}){
+  if(Platform.isMobile)return;
+  try{
+   const workspace=this.app.workspace,groups=new Set();
+   const typeOf=leaf=>leaf.view?.getViewType?.()||leaf.getViewState?.()?.type||'';
+   const workOf=leaf=>{const type=typeOf(leaf);if(type==='markdown'){const file=this.leafFile(leaf);return file&&this.isWork(file)?file:null;}return EDITOR_VIEWS.includes(type)?leaf.view?.titleFile||leaf.view?.file||null:null;};
+   // The tab bar lists a work once (tabPlan): fold the output tabs behind, and the note behind an output in front.
+   for(const type of ['markdown',...EDITOR_VIEWS])for(const leaf of workspace.getLeavesOfType?.(type)||[])if(leaf.parent?.type==='tabs')groups.add(leaf.parent);
+   for(const group of groups){
+    const members=(group.children||[]).filter(leaf=>leaf?.tabHeaderEl);
+    const front=typeof group.currentTab==='number'?group.children?.[group.currentTab]:group.currentTab;
+    const plan=restore?{folded:[],order:null}:tabPlan(members.map(leaf=>({type:typeOf(leaf),work:workOf(leaf)?.path||'',current:front?leaf===front:!!leaf.tabHeaderEl.hasClass?.('is-active')})));
+    members.forEach((leaf,index)=>{const el=leaf.tabHeaderEl;el.toggleClass?.('rssd-tab-folded',plan.folded.includes(index));if(el.style)el.style.order=plan.order?String(plan.order[index]):'';});
+   }
+   for(const type of ['markdown',...EDITOR_VIEWS])for(const leaf of workspace.getLeavesOfType?.(type)||[]){
+    const view=leaf.view,header=view?.containerEl?.querySelector?.('.view-header');if(!header)continue;
+    const note=type==='markdown',file=note?this.leafFile(leaf):view.titleFile||view.file,work=!restore&&file&&this.isWork(file)?file:null;
+    const form=work||!note&&!restore?formOf({type}):'';
+    if(note)view.modeButtonEl?.toggle?.(!form);
+    else{
+     // An output tab is headed by its work, as the note is, not by "Article view".
+     const label=work?this.workLabel(work):null,container=header.querySelector('.view-header-title-container');
+     view.containerEl.toggleClass?.('rssd-work-output',!!label);
+     let name=container?.querySelector('.rssd-work-header');
+     if(label&&container){if(!name)name=container.createDiv({cls:'rssd-work-header'});name.empty();if(label.date)name.createSpan({cls:'rssd-date',text:label.date});name.createSpan({text:label.title});}
+     else name?.remove();
+    }
+    let bar=header.querySelector('.rssd-form-switch');
+    if(!form){bar?.remove();continue;}
+    if(!bar){
+     bar=createDiv({cls:'rssd-form-switch',attr:{role:'radiogroup','aria-label':'作品的形态'}});
+     for(const item of WORK_FORMS){
+      const button=bar.createEl('button',{attr:{type:'button',role:'radio','data-form':item.id,'aria-label':item.hint}});
+      setIcon(button.createSpan(),item.icon);button.createSpan({text:item.label});
+      button.addEventListener('click',()=>void this.showForm(leaf,item.id));
+     }
+     // Before the title, so the switch is in the same place in all three tabs.
+     const title=header.querySelector('.view-header-title-container');if(title)header.insertBefore(bar,title);else header.appendChild(bar);
+    }
+    for(const button of bar.querySelectorAll('button'))button.setAttribute('aria-checked',String(button.dataset.form===form));
+   }
+  }catch(error){console.error('RSSD work tabs',error);}
+ }
+ /** Go from one of a work's tabs to another of its forms: the note, the article or the cards. */
+ async showForm(leaf,form){
+  const workspace=this.app.workspace,type=leaf?.view?.getViewType?.();
+  const held=type==='markdown'?this.leafFile(leaf):leaf?.view?.titleFile||leaf?.view?.file,file=held&&this.isWork(held)?held:this.currentWork();
+  if(!file||formOf({type})===form)return;
+  const target=formTarget(form);
+  if(target.type!=='markdown'){this.shownWork=file;await this.openView(target.type,file);}
+  else{const note=await this.openWorkNote(file);if(!note)return;workspace.revealLeaf(note);workspace.setActiveLeaf?.(note,{focus:true});}
+  this.syncWorkTabs();
+ }
+ /** Show one of the output tabs where it is, or open it beside the note; `given` is the work to show in it. */
+ async openView(type,given){
   const workspace=this.app.workspace;let leaf=workspace.getLeavesOfType(type).find(item=>!workspace.rootSplit||item.getRoot?.()===workspace.rootSplit);
   if(!leaf){leaf=this.previewTab(type);if(!leaf)return;await leaf.setViewState({type,active:true});}
   workspace.revealLeaf(leaf);
-  const file=this.currentWork();if(file&&typeof leaf.view?.show==='function')void leaf.view.show(file);
+  const file=given||this.currentWork();if(file&&typeof leaf.view?.show==='function')void leaf.view.show(file);
  }
  /**
   * The one tab bar in the editor. A leaf inserted into the root split is a new region, so this never
@@ -1937,17 +2024,17 @@ export default class RssdPlugin extends Plugin{
  workPanel(kind,el){return kind==='details'?new WorkDetails(this,el):new WorkOutline(this,el);}
  /** The work open in the editor, even while a sidebar tab has the focus. */
  /**
-  * The editable note, in the same tab bar as the four views. A work note already there is reused, and so is
-  * the empty editor tab; another note in that bar is left alone.
+  * The editable note, in the same tab bar as the outputs. A work that is already open keeps its tab and an
+  * empty editor tab is used up; otherwise the work gets a new tab at the end, so the works already open stay.
   */
  async openWorkNote(file){
   const workspace=this.app.workspace,group=this.editorTabGroup();
   const inEditor=leaf=>!workspace.rootSplit||leaf.getRoot?.()===workspace.rootSplit;
   const inGroup=leaf=>group?leaf.parent===group:inEditor(leaf);
   const works=workspace.getLeavesOfType('markdown').filter(leaf=>{const held=this.leafFile(leaf);return inGroup(leaf)&&held&&this.isWork(held);});
-  let leaf=works.find(item=>this.leafFile(item)===file)||works.sort((a,b)=>(b.activeTime||0)-(a.activeTime||0))[0]||workspace.getLeavesOfType('empty').find(inGroup);
+  let leaf=works.find(item=>this.leafFile(item)?.path===file.path)||workspace.getLeavesOfType('empty').find(inGroup);
   if(!leaf){
-   if(group?.type==='tabs'&&typeof workspace.createLeafInParent==='function')leaf=workspace.createLeafInParent(group,0);
+   if(group?.type==='tabs'&&typeof workspace.createLeafInParent==='function')leaf=workspace.createLeafInParent(group,group.children?.length||0);
    else leaf=this.previewTab();
   }
   if(!leaf)return null;
@@ -1956,8 +2043,8 @@ export default class RssdPlugin extends Plugin{
   return leaf;
  }
  /**
-  * Open a work from the Works list. The note and the four views share one tab bar, and a later choice
-  * replaces the work inside them. The note comes forward until one of the four views is already in front.
+  * Open a work from the Works list. Each work has its own tab; the outputs share that tab bar and show the
+  * work chosen last. The note comes forward until one of the outputs is already in front.
   */
  async openWorkFile(file){
   const workspace=this.app.workspace,front=workspace.getMostRecentLeaf?.();
@@ -2716,10 +2803,14 @@ class WorksView extends ItemView{
 // One preview panel for every layout a work can be exported in. The top tabs are the views and the tabs under
 // them are that view's styles. Views are named for what they produce, not for a platform: one view can serve
 // several destinations. Each says how to build its result and what its button does with it.
+// The header width, in px, below which an output's controls go back to being a row of the tab.
+const HEADER_ROOM=Object.freeze({article:700,cards:860});
+// The general article themes as the header names them; a theme not listed here keeps its own label.
+const THEME_NAMES=Object.freeze({classic:'经典',journal:'期刊',briefing:'简报',technical:'技术',visual:'图文'});
 const PREVIEW_TARGETS=[
  {id:'article',label:'Article',name:'Article view',icon:'file-text',copyLabel:'Copy article',actionIcon:'copy',
   // The site's own style comes first, under the site's name; the general themes are numbered (hover for names).
-  styles:[{id:'site',site:true},...Object.entries(ARTICLE_THEMES).map(([id,theme],index)=>({id,label:String(index+1),name:theme.label}))],
+  styles:[{id:'site',site:true},...Object.entries(ARTICLE_THEMES).map(([id,theme],index)=>({id,label:String(index+1),name:theme.label,title:THEME_NAMES[id]||theme.label}))],
   build:(plugin,file,content,style)=>plugin.wechatResult(file,content,{style}),copy:(plugin,file,style)=>plugin.copyForWechat(file,{style})},
  {id:'cards',label:'Cards',name:'Card view',icon:'gallery-vertical-end',copyLabel:'导出（可把它拖出去，带走全部卡片）',actionIcon:'share',
   styles:CARD_STYLE_ORDER.map(id=>id==='site'?{id,label:'算法排版',icon:CARD_STYLE_ICONS.site}:
@@ -2760,25 +2851,26 @@ class LayoutPreview extends ItemView{
     this.styleTabs.querySelector('.rssd-style-option.is-active')?.focus();
    });
   }else for(const style of styles){
-   const label=style.site?'Default':style.label;
-   const tab=this.styleTabs.createEl('button',{text:label,cls:'rssd-preview-tab'+(style.site?'':' is-number')+(style.id===this.style?' is-active':'')});
+   // Each style by its name; in a narrow pane (a phone, or no header to sit in) the general themes fall back to numbers.
+   const named=this.docked,label=style.site?(named?'默认':'Default'):named&&style.title||style.label;
+   const tab=this.styleTabs.createEl('button',{text:label,cls:'rssd-preview-tab'+(style.site||named?'':' is-number')+(style.id===this.style?' is-active':'')});
    tab.setAttribute('aria-pressed',String(style.id===this.style));tab.setAttribute('aria-label',style.name||label);
    tab.addEventListener('click',()=>{if(style.id===this.style)return;this.style=style.id;this.drawTabs();void this.show(this.file,{force:true});});
   }
-  // Cards keep this row in the tab. A wide style name needs the room the status bar does not have.
-  const inPane=this.target.id==='cards';
-  this.controls.toggleClass('is-in-pane',inPane);
-  this.controls.toggle(inPane||!this.plugin.previewSlot||this.docked);
+  // In the tab's header where there is one (dock); otherwise a row of the tab itself, which wraps for the cards.
+  this.controls.toggleClass('is-in-pane',!this.docked&&this.target.id==='cards');
+  this.controls.show();
   setIcon(this.actionButton,this.target.actionIcon);this.actionButton.setAttribute('aria-label',this.target.copyLabel);
  }
  getViewType(){return this.type;}
- // Named for the work it shows, so tabs of several works can be told apart.
- getDisplayText(){return tabTitle(this.target.label,this.titleFile&&this.plugin.workLabel(this.titleFile))||this.target.name;}
+ // Named for the work it shows. On desktop it stands in for the work's note tab, so it carries the same name;
+ // on a phone, where it is a tab of its own, the name says which output it is.
+ getDisplayText(){const label=this.titleFile&&this.plugin.workLabel(this.titleFile);return (Platform.isMobile?tabTitle(this.target.label,label):labelText(label))||this.target.name;}
  getIcon(){return this.target.icon;}
  async onOpen(){
   const el=this.contentEl;el.empty();el.style.padding='0';el.addClass('rssd-preview');
   this.controls=el.createDiv({cls:'rssd-preview-controls'});
-  if(this.plugin.previewSlot){this.registerEvent(this.app.workspace.on('active-leaf-change',()=>this.dock()));this.app.workspace.onLayoutReady(()=>this.dock());}
+  this.dock();
   this.styleTabs=this.controls.createDiv({cls:'rssd-preview-styles'});
   const actions=this.controls.createDiv({cls:'rssd-preview-actions'});
   this.iconButton(actions,'refresh-cw','Refresh').addEventListener('click',()=>this.show(this.file,{force:true}));
@@ -2832,23 +2924,26 @@ class LayoutPreview extends ItemView{
  onResize(){this.catchUp();}
  /** Draw what a hidden tab put off, once the tab is on screen. */
  catchUp(){if(this.waiting&&this.containerEl.isShown?.()!==false){const file=this.pendingFile,force=this.pendingForce;this.waiting=false;this.pendingFile=null;this.pendingForce=false;void this.show(file,{force});}}
- /** Put this tab's controls in the status bar while it is the tab in front, and take them back when it is not. */
+ /**
+  * Put the style choices and the actions in the tab's header, after the work's title: the same place for the
+  * article and the cards, always in view, and a row less in the tab. Without a header (a phone, or a vault that
+  * hides the tab title bar) they stay a row of the tab.
+  */
  dock(){
-  const slot=this.plugin.previewSlot;if(!slot||!this.controls)return;
-  // The card viewer has its own row of ways to look, so its style controls stay in the tab.
-  if(this.target.id==='cards'){
-   if(this.docked&&slot.contains(this.controls))this.contentEl.prepend(this.controls);
-   this.docked=false;this.controls.addClass('is-in-pane');this.controls.show();
-   slot.toggle(slot.childElementCount>0);return;
-  }
-  this.controls.removeClass('is-in-pane');
-  const front=this.app.workspace.getMostRecentLeaf?.()===this.leaf;
-  if(front&&!this.docked){slot.empty();slot.append(this.controls);this.docked=true;this.controls.show();}
-  else if(!front&&this.docked){if(slot.contains(this.controls))this.controls.remove();this.docked=false;}
-  slot.toggle(slot.childElementCount>0);
+  if(!this.controls||Platform.isMobile||this.app.vault.getConfig?.('showViewHeader')===false)return;
+  const header=this.containerEl.querySelector?.('.view-header');if(!header)return;
+  if(!this.headerWatch&&typeof ResizeObserver==='function'){this.headerWatch=new ResizeObserver(()=>this.dock());this.headerWatch.observe(header);}
+  // A header too narrow for the controls (a slim pane beside the sidebars) gives them back to the tab as a row.
+  const width=header.clientWidth||0,fits=!width||width>=(this.target.id==='cards'?HEADER_ROOM.cards:HEADER_ROOM.article);
+  if(fits===this.docked)return;
+  if(fits){const actions=header.querySelector('.view-actions');if(actions)header.insertBefore(this.controls,actions);else header.appendChild(this.controls);}
+  else this.contentEl.prepend(this.controls);
+  this.docked=fits;this.controls.toggleClass('is-in-header',fits);
+  if(this.styleTabs)this.drawTabs();
  }
  async onClose(){window.clearTimeout(this.timer);window.clearTimeout(this.loadingTimer);this.seq++;this.abort?.abort();this.release();
-  if(this.docked){this.controls.remove();this.docked=false;const slot=this.plugin.previewSlot;slot?.toggle(slot.childElementCount>0);}}
+  this.headerWatch?.disconnect();this.headerWatch=null;
+  if(this.docked){this.controls.remove();this.docked=false;}}
  /**
   * Show or hide the loading cover. It appears only when building takes longer than a moment, so a quick
   * refresh does not flicker; the action button waits until the result it would copy or save is ready.
@@ -3115,7 +3210,7 @@ class LayoutPreview extends ItemView{
   this.cardCount.setText(count?(index+1)+' / '+count:'');this.cardPrev.disabled=index<=0;this.cardNext.disabled=index>=count-1;
  }
  async show(file,{force=false}={}){
-  if(file&&file!==this.titleFile){this.titleFile=file;this.leaf.updateHeader?.();}
+  if(file&&file!==this.titleFile){this.titleFile=file;this.leaf.updateHeader?.();this.plugin.syncWorkTabs?.();}
   // An output tab behind another is not built until it is shown; cards in particular take a while.
   if(this.containerEl.isShown&&!this.containerEl.isShown()){this.waiting=true;this.pendingFile=file||null;this.pendingForce=!!this.pendingForce||force;return;}
   this.waiting=false;this.pendingFile=null;

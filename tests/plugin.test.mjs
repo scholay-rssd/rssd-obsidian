@@ -188,9 +188,9 @@ test('tabs Obsidian has not loaded yet are named for their work too, even before
  p.app.vault={getAbstractFileByPath:path=>path===work.path?work:null};
  p.app.metadataCache={getFileCache:file=>file===work?{frontmatter:{title:'生存分析如何读懂未完的随访',date:'2026-10-19'}}:null};
  p.refreshTitles();
- assert.deepEqual(Object.fromEntries(texts),{note:'10-19 生存分析如何读懂未完的随访',article:'Article · 生存分析如何读懂未完的随访',cards:'Cards · 生存分析如何读懂未完的随访'});
+ assert.deepEqual(Object.fromEntries(texts),{note:'10-19 生存分析如何读懂未完的随访',article:'10-19 生存分析如何读懂未完的随访',cards:'10-19 生存分析如何读懂未完的随访'});
 });
-test('a list click keeps the note and both outputs in one section and replaces the work inside them',async()=>{
+test('a list click keeps the notes and both outputs in one section; another work gets a tab of its own',async()=>{
  const p=plugin(),root={},group={type:'tabs',children:[]},shown=[],revealed=[],leaves=[];
  const make=(type)=>{const leaf={type,parent:group,view:{getViewType:()=>leaf.type,show:async file=>shown.push(leaf.type+':'+file.basename)},getRoot:()=>root,detach(){leaf.detached=true;},setViewState:async state=>{leaf.type=state.type;},openFile:async file=>{leaf.type='markdown';leaf.view.file=file;}};group.children.push(leaf);leaves.push(leaf);return leaf;};
  const cards=make('rssd-cards');let front=cards;p.refreshTitles=()=>{};
@@ -200,15 +200,16 @@ test('a list click keeps the note and both outputs in one section and replaces t
   getLeaf:()=>assert.fail('a new view is a tab, not another section')};
  const file=name=>Object.assign(new mock.TFile(),{path:'Works/'+name+'.md',extension:'md',basename:name});
  await p.openWorkFile(file('next'));
- const note=()=>leaves.find(leaf=>leaf.type==='markdown'&&!leaf.detached);
+ const note=()=>leaves.filter(leaf=>leaf.type==='markdown'&&!leaf.detached).at(-1);
  assert.deepEqual(leaves.filter(leaf=>!leaf.detached).map(leaf=>leaf.type),['rssd-cards','markdown','rssd-article']);
  assert.equal(note().view.file.basename,'next','the editable note opens beside the two outputs');
  assert.equal(new Set(leaves.filter(leaf=>!leaf.detached).map(leaf=>leaf.parent)).size,1);
  assert.deepEqual(shown,['rssd-article:next','rssd-cards:next']);
  assert.equal(revealed.at(-1),note(),'the note comes forward the first time');
  shown.length=0;await p.openWorkFile(file('later'));
- assert.equal(leaves.filter(leaf=>!leaf.detached).length,3,'a later choice does not add a tab');
- assert.equal(note().view.file.basename,'later');
+ assert.deepEqual(leaves.filter(leaf=>leaf.type==='markdown'&&!leaf.detached).map(leaf=>leaf.view.file.basename),['next','later'],'another work is another tab; the open one stays');
+ await p.openWorkFile(file('next'));assert.equal(leaves.filter(leaf=>leaf.type==='markdown'&&!leaf.detached).length,2,'a work already open keeps its tab');
+ shown.length=0;await p.openWorkFile(file('later'));
  assert.deepEqual(shown,['rssd-article:later','rssd-cards:later']);
  assert.equal(revealed.at(-1),cards,'a view already in front stays in front once the note is open');
 });
