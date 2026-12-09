@@ -20,7 +20,7 @@ import {readerCatalog,filterCatalog,readerArticle,MEDIA_HOST} from './reader.mjs
 import {workLabel,labelText,tabTitle} from './titles.mjs';
 import {agoText,cardChips,cardStatus,cardAttention,shortDate,mediaName,noteFacts,lengthText,writerOf,writerLabel,isBrandLine} from './work-cards.mjs';
 import {internalNotes,hasOpenChecks,runHistory,rowNotes,anchorMatches} from './private-notes.mjs';
-import {WORK_FORMS,formOf,formTarget,tabPlan} from './work-tabs.mjs';
+import {WORK_FORMS,formOf,formTarget} from './work-tabs.mjs';
 import {spaceAnnotationState,withAnnotated,annotationStatus,nextToAnnotate} from './annotation-model.mjs';
 import {ANNOTATION_LABELS,emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,STATUS_LABELS,CHECK_HINT,WORK_TYPE_LABELS,TOPIC_STATE_LABELS,DATE_RANGES,SORTS} from './works-filter.mjs';
 import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
@@ -280,13 +280,15 @@ const TITLE_STYLE=`
    bottom corners are drawn separately in the tab colour, so the flash left square notches there. */
 .workspace-split.mod-root .workspace-tab-header.is-flashing{background-color:var(--tab-background-active)!important;color:var(--tab-text-color-focused-active);mix-blend-mode:normal;border-radius:var(--tab-radius-active);transition:none}
 .workspace-split.mod-root .workspace-tab-header.is-flashing:not(.is-active){background-color:transparent!important}
-/* One tab per work: an output tab behind another is folded away, and in front it stands in for its work's note. */
-.workspace-tab-header.rssd-tab-folded{display:none}
-/* The four forms of a work, in the header of its tab. */
-.rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:2px;margin:0 var(--size-4-2) 0 var(--size-2-2);padding:2px;border-radius:7px;background:var(--background-modifier-hover);-webkit-app-region:no-drag}
-.rssd-form-switch button{flex:none;height:22px;padding:0 9px;margin:0;border:0;border-radius:5px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:22px;cursor:pointer}
+/* In a work note's header: 编辑 and 校对 switch in place; 文章 and 卡片 open as tabs beside the note. */
+.rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:var(--size-2-3);margin:0 var(--size-4-2) 0 var(--size-2-2);-webkit-app-region:no-drag}
+.rssd-form-modes{display:inline-flex;gap:2px;padding:2px;border-radius:7px;background:var(--background-modifier-hover)}
+.rssd-form-switch button{display:inline-flex;align-items:center;gap:4px;flex:none;height:22px;padding:0 9px;margin:0;border:0;border-radius:5px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:22px;cursor:pointer}
 .rssd-form-switch button:hover{color:var(--text-normal)}
-.rssd-form-switch button[aria-checked="true"]{background:var(--background-primary);color:var(--text-normal);font-weight:var(--font-semibold);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.rssd-form-modes button[aria-checked="true"]{background:var(--background-primary);color:var(--text-normal);font-weight:var(--font-semibold);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.rssd-form-switch button.rssd-form-open{box-shadow:inset 0 0 0 1px var(--background-modifier-border)}
+.rssd-form-switch button.rssd-form-open:hover{background:var(--background-modifier-hover)}
+.rssd-form-switch button.rssd-form-open svg{width:13px;height:13px}
 /* The left sidebar's tab icons are hidden: the ribbon switches between Files, Search and Works. */
 body.rssd-one-row .mod-left-split .workspace-tab-header-container-inner{display:none}
 body.rssd-one-row .mod-left-split .workspace-tab-header-container .workspace-tab-header-spacer{flex:1 1 auto}
@@ -606,7 +608,7 @@ export default class RssdPlugin extends Plugin{
   this.app.workspace.onLayoutReady(relabel);
   for(const event of ['changed','resolved'])this.registerEvent(this.app.metadataCache.on(event,relabel));
   for(const event of ['layout-change','file-open','active-leaf-change'])this.registerEvent(this.app.workspace.on(event,relabel));
-  // The tab bar shows each work once, and each work's tab has the switch between its forms (work-tabs.mjs).
+  // A work note's header has the controls for its forms (work-tabs.mjs).
   this.app.workspace.onLayoutReady(()=>this.syncWorkTabs());
   for(const event of ['layout-change','active-leaf-change'])this.registerEvent(this.app.workspace.on(event,()=>this.syncWorkTabs()));
   this.register(()=>this.syncWorkTabs({restore:true}));
@@ -1391,7 +1393,7 @@ export default class RssdPlugin extends Plugin{
    const work=restore?null:this.workLabel(this.currentWork());
    for(const [type,id] of SIDEBAR_VIEWS)for(const leaf of this.app.workspace.getLeavesOfType(type)){
     if(leaf.view instanceof LayoutPreview)continue;
-    const title=Platform.isMobile?tabTitle(PREVIEW_TARGETS.find(target=>target.id===id).label,work):labelText(work);
+    const title=tabTitle(PREVIEW_TARGETS.find(target=>target.id===id).label,work);
     if(title)leaf.tabHeaderInnerTitleEl?.setText(title);
    }
   }catch(error){console.error('RSSD titles',error);}
@@ -1875,43 +1877,40 @@ export default class RssdPlugin extends Plugin{
   return true;
  }
  /**
-  * One tab per work (work-tabs.mjs): fold the output tabs that are behind, let the one in front stand in for its
-  * work's note tab, and keep the switch between the forms in each work tab's header. Desktop only: a phone shows
-  * one tab at a time. `restore` undoes all of it, for unloading.
+  * The controls in a work note's header (work-tabs.mjs): 编辑 and 校对 switch the note in place, 文章 and 卡片 open
+  * the output tabs beside it. An output tab is headed by its work, as the note is. Desktop only; `restore` undoes
+  * it, for unloading.
   */
  syncWorkTabs({restore=false}={}){
   if(Platform.isMobile)return;
   try{
-   const workspace=this.app.workspace,groups=new Set(),leaves=['markdown',...EDITOR_VIEWS].flatMap(type=>workspace.getLeavesOfType?.(type)||[]);
-   const typeOf=leaf=>leaf.view?.getViewType?.()||leaf.getViewState?.()?.type||'';
-   const workOf=leaf=>{const type=typeOf(leaf);if(type==='markdown'){const file=this.leafFile(leaf);return file&&this.isWork(file)?file:null;}return EDITOR_VIEWS.includes(type)?leaf.view?.titleFile||leaf.view?.file||null:null;};
-   for(const leaf of leaves)if(leaf.parent?.type==='tabs')groups.add(leaf.parent);
-   for(const group of groups){
-    const members=(group.children||[]).filter(leaf=>leaf?.tabHeaderEl);
-    const front=typeof group.currentTab==='number'?group.children?.[group.currentTab]:group.currentTab;
-    const plan=restore?{folded:[],order:null}:tabPlan(members.map(leaf=>({type:typeOf(leaf),work:workOf(leaf)?.path||'',current:front?leaf===front:!!leaf.tabHeaderEl.hasClass?.('is-active')})));
-    members.forEach((leaf,index)=>{const el=leaf.tabHeaderEl;el.toggleClass?.('rssd-tab-folded',plan.folded.includes(index));if(el.style)el.style.order=plan.order?String(plan.order[index]):'';});
-   }
-   for(const leaf of leaves){
+   const workspace=this.app.workspace;
+   for(const leaf of workspace.getLeavesOfType?.('markdown')||[]){
     const view=leaf.view,header=view?.containerEl?.querySelector?.('.view-header');if(!header)continue;
-    const form=restore?'':workOf(leaf)||EDITOR_VIEWS.includes(typeOf(leaf))?formOf({type:typeOf(leaf),mode:view.getMode?.()}):'';
-    // An output tab is headed by its work, as the note is, not by "Article view".
-    if(EDITOR_VIEWS.includes(typeOf(leaf))){
-     const label=restore?null:this.workLabel(workOf(leaf)),container=header.querySelector('.view-header-title-container');
-     view.containerEl.toggleClass?.('rssd-work-output',!!label);
-     let name=container?.querySelector('.rssd-work-header');
-     if(label&&container){if(!name)name=container.createDiv({cls:'rssd-work-header'});name.empty();if(label.date)name.createSpan({cls:'rssd-date',text:label.date});name.createSpan({text:label.title});}
-     else name?.remove();
-    }
+    const file=this.leafFile(leaf),form=!restore&&file&&this.isWork(file)?formOf({type:'markdown',mode:view.getMode?.()}):'';
     let bar=header.querySelector('.rssd-form-switch');
-    if(!form||restore){bar?.remove();continue;}
+    if(!form){bar?.remove();continue;}
     if(!bar){
-     bar=createDiv({cls:'rssd-form-switch',attr:{role:'radiogroup','aria-label':'作品的形态'}});
-     for(const item of WORK_FORMS){const button=bar.createEl('button',{text:item.label,attr:{type:'button',role:'radio','data-form':item.id,'aria-label':item.hint}});button.addEventListener('click',()=>void this.showForm(leaf,item.id));}
-     // Before the title, so the switch keeps its place whichever form is in front (the actions after it differ).
+     bar=createDiv({cls:'rssd-form-switch'});
+     const modes=bar.createDiv({cls:'rssd-form-modes',attr:{role:'radiogroup','aria-label':'编辑或校对'}});
+     for(const item of WORK_FORMS){
+      const button=(item.tab?bar:modes).createEl('button',{cls:item.tab?'rssd-form-open':'',attr:{type:'button','data-form':item.id,'aria-label':item.hint,...(item.tab?{}:{role:'radio'})}});
+      if(item.tab)setIcon(button.createSpan(),item.icon);
+      button.createSpan({text:item.label});
+      button.addEventListener('click',()=>void this.showForm(leaf,item.id));
+     }
+     // Before the title, so the controls keep their place whatever the actions after the title are.
      const title=header.querySelector('.view-header-title-container');if(title)header.insertBefore(bar,title);else header.appendChild(bar);
     }
-    for(const button of bar.querySelectorAll('button'))button.setAttribute('aria-checked',String(button.dataset.form===form));
+    for(const button of bar.querySelectorAll('.rssd-form-modes button'))button.setAttribute('aria-checked',String(button.dataset.form===form));
+   }
+   for(const type of EDITOR_VIEWS)for(const leaf of workspace.getLeavesOfType?.(type)||[]){
+    const view=leaf.view,container=view?.containerEl?.querySelector?.('.view-header-title-container');if(!container)continue;
+    const label=restore?null:this.workLabel(view.titleFile||view.file);
+    view.containerEl.toggleClass?.('rssd-work-output',!!label);
+    let name=container.querySelector('.rssd-work-header');
+    if(label){if(!name)name=container.createDiv({cls:'rssd-work-header'});name.empty();if(label.date)name.createSpan({cls:'rssd-date',text:label.date});name.createSpan({text:label.title});}
+    else name?.remove();
    }
   }catch(error){console.error('RSSD work tabs',error);}
  }
@@ -2854,9 +2853,8 @@ class LayoutPreview extends ItemView{
   setIcon(this.actionButton,this.target.actionIcon);this.actionButton.setAttribute('aria-label',this.target.copyLabel);
  }
  getViewType(){return this.type;}
- // Named for the work it shows. On desktop it stands in for the work's note tab, so it carries the same name;
- // on a phone, where it is a tab of its own, the name says which output it is.
- getDisplayText(){const label=this.titleFile&&this.plugin.workLabel(this.titleFile);return (Platform.isMobile?tabTitle(this.target.label,label):labelText(label))||this.target.name;}
+ // Named for the work it shows, so tabs of several works can be told apart.
+ getDisplayText(){return tabTitle(this.target.label,this.titleFile&&this.plugin.workLabel(this.titleFile))||this.target.name;}
  getIcon(){return this.target.icon;}
  async onOpen(){
   const el=this.contentEl;el.empty();el.style.padding='0';el.addClass('rssd-preview');
