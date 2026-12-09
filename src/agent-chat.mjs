@@ -12,6 +12,7 @@ export const AGENTS=[
  {id:'claude',name:'Claude Code',command:'claude-agent-acp',args:[],askMode:'default',install:'npm install -g @agentclientprotocol/claude-agent-acp',login:'claude auth login'},
  {id:'codex',name:'Codex',command:'codex-acp',args:[],install:'npm install -g @agentclientprotocol/codex-acp',login:'codex login'},
  {id:'cursor',name:'Cursor',command:'cursor-agent',args:['acp'],install:'https://cursor.com/docs/cli/installation',login:'cursor-agent login'},
+ {id:'antigravity',name:'Antigravity',command:'agy',args:['acp'],askMode:'default',install:'https://antigravity.google/docs/cli/reference.md',login:'agy'},
 ];
 
 /**
