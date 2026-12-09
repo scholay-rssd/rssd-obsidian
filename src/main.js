@@ -109,14 +109,14 @@ const TITLE_STYLE=`
 /* Theme tabs are small squares in the section's own colour: tinted when idle, solid and raised when chosen.
    --rssd-accent is set from the open work's section. */
 .rssd-preview-controls{--rssd-accent:var(--interactive-accent);position:sticky;top:0;z-index:3;background:var(--background-primary)}
+/* In the tab's header: no bar of its own, and the title gives way before the styles do. */
+.rssd-preview-controls.is-in-header{position:static;flex:0 1 auto;min-width:0;gap:var(--size-4-2);padding:0;margin:0 var(--size-2-2) 0 var(--size-4-2);border:0;background:none;-webkit-app-region:no-drag}
+.rssd-preview-controls.is-in-header button.rssd-preview-tab{height:22px;font-size:var(--font-ui-smaller);white-space:nowrap}
+.rssd-preview-controls.is-in-header button.rssd-preview-tab.is-active{transform:none}
+.rssd-preview-controls.is-in-header .rssd-preview-info{display:none}
+.rssd-preview-controls.is-in-header .rssd-preview-actions{margin-left:0}
+.rssd-work-output .view-header-title-container{flex:1 1 60px;min-width:60px}
 /* In the status bar the controls are a compact row; another tab's controls take their place when it comes to the front. */
-.rssd-preview-slot{display:flex;align-items:center;padding:0 4px}
-.rssd-preview-slot .rssd-preview-controls{position:static;gap:var(--size-2-2);padding:0;border:0;background:none}
-.rssd-preview-slot .rssd-preview-controls button.rssd-preview-tab{height:18px;min-width:18px;padding:0 6px;font-size:var(--font-ui-smaller)}
-.rssd-preview-slot .rssd-preview-controls button.rssd-preview-tab.is-number{width:18px;padding:0}
-.rssd-preview-slot .rssd-preview-controls button.rssd-preview-tab.is-active{transform:none}
-.rssd-preview-slot .rssd-preview-controls .rssd-preview-info{display:none}
-.rssd-preview-slot button.rssd-preview-icon{padding:2px}.rssd-preview-slot button.rssd-preview-icon svg{width:14px;height:14px}
 .rssd-preview-controls button.rssd-preview-tab{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;height:24px;min-width:24px;padding:0 8px;margin:0;border:0;border-radius:5px;background:color-mix(in srgb,var(--rssd-accent) 12%,transparent);box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--rssd-accent) 22%,transparent);color:var(--rssd-accent);font-size:var(--font-ui-smaller);font-weight:var(--font-semibold);line-height:1;white-space:nowrap;cursor:pointer;transition:background .12s,box-shadow .12s,transform .12s}
 .rssd-preview-controls button.rssd-preview-tab.is-number{width:24px;padding:0;font-variant-numeric:tabular-nums}
 .rssd-preview-controls button.rssd-preview-tab:hover{background:color-mix(in srgb,var(--rssd-accent) 22%,transparent)}
@@ -130,8 +130,6 @@ const TITLE_STYLE=`
 .rssd-style-switch button.rssd-style-option.is-active{background:var(--rssd-accent);color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2),0 2px 6px color-mix(in srgb,var(--rssd-accent) 30%,transparent)}
 .rssd-style-switch button.rssd-style-option[aria-disabled="true"]{opacity:.35;background:none;cursor:not-allowed}
 .rssd-style-switch button.rssd-style-option:focus-visible{outline:2px solid var(--rssd-accent);outline-offset:1px}
-.rssd-preview-slot .rssd-style-switch button.rssd-style-option{width:22px;height:18px}
-.rssd-preview-slot .rssd-style-switch button.rssd-style-option svg{width:13px;height:13px}
 /* Cards keep their controls in the tab, so a wide style name can wrap instead of squeezing the status bar. */
 .rssd-preview-controls.is-in-pane{flex-wrap:wrap;row-gap:4px}
 .rssd-preview-controls.is-in-pane .rssd-preview-styles{flex-wrap:wrap;overflow:visible}
@@ -564,7 +562,6 @@ export default class RssdPlugin extends Plugin{
   this.addCommand({id:'reader',name:'Read site articles online',callback:()=>this.openReader()});
   // The front Article or Cards tab shows its styles, refresh and copy here, in the status bar, rather than across
   // its top (desktop; mobile has no status bar and keeps them at the top).
-  if(!Platform.isMobile){this.previewSlot=this.addStatusBarItem();this.previewSlot.addClass('rssd-preview-slot');this.previewSlot.hide();}
   this.status=this.addStatusBarItem();this.setStatus(this.idleStatus());
   // The status item is the quick way in: reading, works, sync and login in one menu.
   this.status.addClass('mod-clickable');this.status.setAttribute('aria-label','RSSD');
@@ -2791,10 +2788,12 @@ class WorksView extends ItemView{
 // One preview panel for every layout a work can be exported in. The top tabs are the views and the tabs under
 // them are that view's styles. Views are named for what they produce, not for a platform: one view can serve
 // several destinations. Each says how to build its result and what its button does with it.
+// The general article themes as the header names them; a theme not listed here keeps its own label.
+const THEME_NAMES=Object.freeze({classic:'经典',journal:'期刊',briefing:'简报',technical:'技术',visual:'图文'});
 const PREVIEW_TARGETS=[
  {id:'article',label:'Article',name:'Article view',icon:'file-text',copyLabel:'Copy article',actionIcon:'copy',
   // The site's own style comes first, under the site's name; the general themes are numbered (hover for names).
-  styles:[{id:'site',site:true},...Object.entries(ARTICLE_THEMES).map(([id,theme],index)=>({id,label:String(index+1),name:theme.label}))],
+  styles:[{id:'site',site:true},...Object.entries(ARTICLE_THEMES).map(([id,theme],index)=>({id,label:String(index+1),name:theme.label,title:THEME_NAMES[id]||theme.label}))],
   build:(plugin,file,content,style)=>plugin.wechatResult(file,content,{style}),copy:(plugin,file,style)=>plugin.copyForWechat(file,{style})},
  {id:'cards',label:'Cards',name:'Card view',icon:'gallery-vertical-end',copyLabel:'导出（可把它拖出去，带走全部卡片）',actionIcon:'share',
   styles:CARD_STYLE_ORDER.map(id=>id==='site'?{id,label:'算法排版',icon:CARD_STYLE_ICONS.site}:
@@ -2835,15 +2834,15 @@ class LayoutPreview extends ItemView{
     this.styleTabs.querySelector('.rssd-style-option.is-active')?.focus();
    });
   }else for(const style of styles){
-   const label=style.site?'Default':style.label;
-   const tab=this.styleTabs.createEl('button',{text:label,cls:'rssd-preview-tab'+(style.site?'':' is-number')+(style.id===this.style?' is-active':'')});
+   // Each style by its name; in a narrow pane (a phone, or no header to sit in) the general themes fall back to numbers.
+   const named=this.docked,label=style.site?(named?'默认':'Default'):named&&style.title||style.label;
+   const tab=this.styleTabs.createEl('button',{text:label,cls:'rssd-preview-tab'+(style.site||named?'':' is-number')+(style.id===this.style?' is-active':'')});
    tab.setAttribute('aria-pressed',String(style.id===this.style));tab.setAttribute('aria-label',style.name||label);
    tab.addEventListener('click',()=>{if(style.id===this.style)return;this.style=style.id;this.drawTabs();void this.show(this.file,{force:true});});
   }
-  // Cards keep this row in the tab. A wide style name needs the room the status bar does not have.
-  const inPane=this.target.id==='cards';
-  this.controls.toggleClass('is-in-pane',inPane);
-  this.controls.toggle(inPane||!this.plugin.previewSlot||this.docked);
+  // In the tab's header where there is one (dock); otherwise a row of the tab itself, which wraps for the cards.
+  this.controls.toggleClass('is-in-pane',!this.docked&&this.target.id==='cards');
+  this.controls.show();
   setIcon(this.actionButton,this.target.actionIcon);this.actionButton.setAttribute('aria-label',this.target.copyLabel);
  }
  getViewType(){return this.type;}
@@ -2853,7 +2852,7 @@ class LayoutPreview extends ItemView{
  async onOpen(){
   const el=this.contentEl;el.empty();el.style.padding='0';el.addClass('rssd-preview');
   this.controls=el.createDiv({cls:'rssd-preview-controls'});
-  if(this.plugin.previewSlot){this.registerEvent(this.app.workspace.on('active-leaf-change',()=>this.dock()));this.app.workspace.onLayoutReady(()=>this.dock());}
+  this.dock();
   this.styleTabs=this.controls.createDiv({cls:'rssd-preview-styles'});
   const actions=this.controls.createDiv({cls:'rssd-preview-actions'});
   this.iconButton(actions,'refresh-cw','Refresh').addEventListener('click',()=>this.show(this.file,{force:true}));
@@ -2907,23 +2906,20 @@ class LayoutPreview extends ItemView{
  onResize(){this.catchUp();}
  /** Draw what a hidden tab put off, once the tab is on screen. */
  catchUp(){if(this.waiting&&this.containerEl.isShown?.()!==false){const file=this.pendingFile,force=this.pendingForce;this.waiting=false;this.pendingFile=null;this.pendingForce=false;void this.show(file,{force});}}
- /** Put this tab's controls in the status bar while it is the tab in front, and take them back when it is not. */
+ /**
+  * Put the style choices and the actions in the tab's header, after the work's title: the same place for the
+  * article and the cards, always in view, and a row less in the tab. Without a header (a phone, or a vault that
+  * hides the tab title bar) they stay a row of the tab.
+  */
  dock(){
-  const slot=this.plugin.previewSlot;if(!slot||!this.controls)return;
-  // The card viewer has its own row of ways to look, so its style controls stay in the tab.
-  if(this.target.id==='cards'){
-   if(this.docked&&slot.contains(this.controls))this.contentEl.prepend(this.controls);
-   this.docked=false;this.controls.addClass('is-in-pane');this.controls.show();
-   slot.toggle(slot.childElementCount>0);return;
-  }
-  this.controls.removeClass('is-in-pane');
-  const front=this.app.workspace.getMostRecentLeaf?.()===this.leaf;
-  if(front&&!this.docked){slot.empty();slot.append(this.controls);this.docked=true;this.controls.show();}
-  else if(!front&&this.docked){if(slot.contains(this.controls))this.controls.remove();this.docked=false;}
-  slot.toggle(slot.childElementCount>0);
+  if(!this.controls||this.docked||Platform.isMobile||this.app.vault.getConfig?.('showViewHeader')===false)return;
+  const header=this.containerEl.querySelector?.('.view-header');if(!header)return;
+  const actions=header.querySelector('.view-actions');
+  if(actions)header.insertBefore(this.controls,actions);else header.appendChild(this.controls);
+  this.docked=true;this.controls.removeClass('is-in-pane');this.controls.addClass('is-in-header');
  }
  async onClose(){window.clearTimeout(this.timer);window.clearTimeout(this.loadingTimer);this.seq++;this.abort?.abort();this.release();
-  if(this.docked){this.controls.remove();this.docked=false;const slot=this.plugin.previewSlot;slot?.toggle(slot.childElementCount>0);}}
+  if(this.docked){this.controls.remove();this.docked=false;}}
  /**
   * Show or hide the loading cover. It appears only when building takes longer than a moment, so a quick
   * refresh does not flicker; the action button waits until the result it would copy or save is ready.
