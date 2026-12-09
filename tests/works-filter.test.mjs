@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,dateRangeText,datePreset,NO_WRITER} from '../src/works-filter.mjs';
+import {emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,dateRangeText,datePreset,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER} from '../src/works-filter.mjs';
 
 const work=(id,extra={})=>({id,title:'T '+id,summary:'S '+id,date:'2026-11-10',locale:'zh-CN',section:'methods',author:'研究方法',category:'方法百科',...extra});
 const works=[
@@ -64,7 +64,7 @@ test('each option is counted with every other facet applied but its own',()=>{
 test('stored or hand-built filters are cleaned, and an inverted range is put the right way round',()=>{
  assert.deepEqual(normalizeFilter(null),emptyFilter());
  assert.deepEqual(normalizeFilter({status:'nope',locale:'fr',sections:['a','a',3],writers:'x',from:'2026-11-10',to:'2026-11-01'}),
-  {stages:['draft','published'],status:'all',locale:'zh-CN',postTags:[],cardVariants:[],spaces:[],sections:['a'],agents:[],models:[],machines:[],from:'2026-11-01',to:'2026-11-10'});
+  {stages:['draft','published'],status:'all',locale:'zh-CN',types:[],topicStates:[],postTags:[],cardVariants:[],spaces:[],sections:['a'],agents:[],models:[],machines:[],range:'',from:'2026-11-01',to:'2026-11-10'});
  assert.deepEqual(normalizeFilter({from:'11/01/2026'}).from,'');
 });
 
@@ -87,7 +87,7 @@ test('card versions list matching works once and count each version within the o
 test('chosen values show as chips that each remove only themselves',()=>{
  const filter={...emptyFilter(),status:'check',sections:['methods','statistics'],agents:[NO_WRITER],models:['6.1 Terra'],from:'2026-11-01',to:'2026-11-10'};
  const chips=activeChips(filter,{sectionName:id=>({methods:'方法百科',statistics:'统计之美'})[id]});
- assert.deepEqual(chips.map(c=>c.text),['To check','方法百科','统计之美','No agent recorded','6.1 Terra','11-01 – 11-10']);
+ assert.deepEqual(chips.map(c=>c.text),['待补全','方法百科','统计之美','没有记录 Agent','6.1 Terra','11-01 – 11-10']);
  assert.deepEqual(withoutChip(filter,chips[1]).sections,['statistics']);
  assert.equal(withoutChip(filter,chips[0]).status,'all');
  assert.deepEqual([withoutChip(filter,chips[5]).from,withoutChip(filter,chips[5]).to],['','']);
@@ -98,12 +98,74 @@ test('chosen values show as chips that each remove only themselves',()=>{
 
 test('date ranges read briefly, and quick ranges end today',()=>{
  assert.equal(dateRangeText('2026-11-01','2026-11-10'),'11-01 – 11-10');
- assert.equal(dateRangeText('2026-11-01',''),'From 11-01');assert.equal(dateRangeText('','2026-11-10'),'Until 11-10');
+ assert.equal(dateRangeText('2026-11-01',''),'11-01 起');assert.equal(dateRangeText('','2026-11-10'),'至 11-10');
  assert.equal(dateRangeText('2026-11-03','2026-11-03'),'11-03');
- const today=new Date('2026-11-12T10:00:00Z');
+ const today=new Date(2026,10,12,10);
  assert.deepEqual(datePreset('7d',today),{from:'2026-11-06',to:'2026-11-12'});
  assert.deepEqual(datePreset('30d',today),{from:'2026-10-14',to:'2026-11-12'});
  assert.deepEqual(datePreset('month',today),{from:'2026-11-01',to:'2026-11-12'});
+ assert.deepEqual(datePreset('7d',new Date(2026,11,9,2)),{from:'2026-12-03',to:'2026-12-09'},'today is this device\'s day, also in the small hours');
+ assert.deepEqual(datePreset('month',new Date(2026,11,1,0,30)),{from:'2026-12-01',to:'2026-12-01'});
+});
+
+test('a named date range is kept by name and means its dates on the day it is read',()=>{
+ const filter=withDateChoice(emptyFilter(),{range:'7d'});
+ assert.deepEqual([filter.range,filter.from,filter.to],['7d','',''],'no fixed dates are stored');
+ assert.equal(narrowedBy(filter),1);assert.deepEqual(activeChips(filter).map(c=>c.text),['最近 7 天']);
+ assert.deepEqual(ids(withDates(filter,new Date(2026,10,12))),['a'],'11-06 to 11-12');
+ assert.deepEqual(ids(withDates(filter,new Date(2026,10,6))),['b'],'the same filter a week earlier: 10-31 to 11-06');
+ const plain=emptyFilter();assert.equal(withDates(plain),plain,'a filter without a range is returned as it is');
+ const fixed=withDateChoice(filter,{from:'2026-11-01',to:'2026-11-10'});
+ assert.deepEqual([fixed.range,fixed.from,fixed.to],['','2026-11-01','2026-11-10'],'typed dates replace the named range');
+ assert.deepEqual([withDateChoice(fixed,{range:'month'}).from,withDateChoice(fixed,{range:'month'}).range],['','month']);
+ assert.equal(normalizeFilter({range:'forever',from:'2026-11-01'}).from,'2026-11-01','an unknown range is dropped');
+ assert.equal(withoutChip(filter,activeChips(filter)[0]).range,'');
+});
+
+test('search also looks in the author and the category',()=>{
+ assert.equal(matches(works[0],emptyFilter(),{query:'研究方法'}),true);
+ assert.equal(matches(works[0],emptyFilter(),{query:'方法百科'}),true);
+ assert.equal(matches(works[1],emptyFilter(),{query:'研究方法'}),false,'b has no author');
+});
+
+test('one stage always stays on: the last one cannot be turned off, and an empty choice shows works',()=>{
+ const one=toggled(emptyFilter(),'stages','draft');
+ assert.deepEqual(one.stages,['published']);
+ assert.deepEqual(toggled(one,'stages','published').stages,['published'],'the last stage stays');
+ assert.deepEqual(normalizeFilter({stages:[]}).stages,['draft','published']);
+ assert.deepEqual(withoutChip(one,{facet:'stages',value:'published'}).stages,['draft','published']);
+ assert.deepEqual(toggled(emptyFilter(),'stages','topic').stages,['topic','draft','published'],'kept in the order of the stages');
+ assert.deepEqual(activeChips(toggled(emptyFilter(),'stages','topic')).map(c=>c.text),['选题','草稿','已发布'],'every badge has chips that explain it');
+});
+
+test('works narrow by type, and topics by their state without hiding the works beside them',()=>{
+ const items=[{title:'article',type:'article',locale:'zh-CN',version:1},{title:'note',type:'note',locale:'zh-CN',version:1},
+  {title:'queued',kind:'topic',topicState:'queued',topicType:'note',locale:'zh-CN'},{title:'blocked',kind:'topic',topicState:'blocked',topicType:'',locale:'zh-CN'}];
+ const all={...emptyFilter(),stages:['topic','draft','published']},shown=f=>items.filter(item=>matches(item,f,{})).map(item=>item.title);
+ assert.deepEqual(shown({...all,types:['note']}),['note','queued'],'a topic counts by the type it asks for');
+ assert.deepEqual(shown({...all,topicStates:['blocked']}),['article','note','blocked']);
+ const counts=facetCounts(items,{...all,types:['note']},()=>({}));
+ assert.deepEqual(Object.fromEntries(counts.types),{article:1,note:2});assert.deepEqual(Object.fromEntries(counts.topicStates),{queued:1});
+ const filter=normalizeFilter({...all,types:['note','poem'],topicStates:['blocked','gone']});
+ assert.deepEqual([filter.types,filter.topicStates],[['note'],['blocked']]);assert.equal(narrowedBy(filter),3);
+ assert.deepEqual(activeChips(filter).map(c=>c.text),['选题','草稿','已发布','笔记','选题 · 受阻']);
+ assert.deepEqual(withoutChip(filter,{facet:'types',value:'note'}).types,[]);
+});
+
+test('choosing spaces drops the chosen sections of other spaces',()=>{
+ const filter={...emptyFilter(),spaces:['pets'],sections:['pets/cats','legis/cases','loose']};
+ assert.deepEqual(withinSpaces(filter,id=>id.includes('/')?id.split('/')[0]:'').sections,['pets/cats','loose']);
+ assert.deepEqual(withinSpaces({...emptyFilter(),sections:['legis/cases']},id=>id.split('/')[0]).sections,['legis/cases'],'with no space chosen, sections stay');
+ assert.deepEqual(withinSpaces({...emptyFilter(),sections:['pets/cats','legis/cases']},id=>id.split('/')[0],{spaces:['pets']}).sections,['legis/cases'],'taking the last space out takes its sections with it');
+});
+
+test('the list is ordered newest first, oldest first or by title',()=>{
+ const list=[{title:'乙',date:'2026-11-01'},{title:'甲',date:'2026-11-05'},{title:'丙',date:''},{title:'丁',date:'2026-11-05'}];
+ const order=sort=>sorted(list,sort).map(w=>w.title).join('');
+ assert.equal(order('newest'),'丁甲乙丙');assert.equal(order(),'丁甲乙丙');
+ assert.equal(order('oldest'),'乙丁甲丙','a work without a date comes last either way');
+ assert.equal(order('title'),'丙丁甲乙');
+ assert.equal(list[0].title,'乙','the list given is left as it was');
 });
 
 test('in a vault of several spaces, works can be narrowed to some spaces',()=>{
@@ -112,6 +174,7 @@ test('in a vault of several spaces, works can be narrowed to some spaces',()=>{
  assert.deepEqual(works.filter(work=>matches(work,f,{})).map(work=>work.title),['a','c']);
  const counts=facetCounts(works,f,()=>({}));
  assert.equal(counts.spaces.get('pets'),2);assert.equal(counts.spaces.get('legis'),1,'a facet counts as if it were not chosen');
+ assert.equal(facetCounts(works,{...f,sections:['pets/cats']},()=>({})).spaces.get('legis'),1,'a chosen section does not empty the other spaces');
  assert.equal(narrowedBy(f),1);
  assert.deepEqual(activeChips(f,{spaceName:id=>id==='pets'?'萌宠':id}),[{facet:'spaces',value:'pets',text:'萌宠'}]);
  assert.deepEqual(withoutChip(f,{facet:'spaces',value:'pets'}).spaces,[]);
