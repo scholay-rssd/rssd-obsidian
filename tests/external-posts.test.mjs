@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {postTarget,manifestHash,queuePost,sendQueued,spacePostState,tagsById,editionTags,tagIdsOf,tagChips,tagReminder,tagChanges,tagName,tagIcon,postHistory,QUEUE_LIMIT,NOT_TAGGED,OUTPUT_DESTINATION} from '../src/external-posts.mjs';
+import {postTarget,manifestHash,queuePost,sendQueued,spacePostState,tagsById,editionTags,tagIdsOf,tagChips,tagReminder,tagChanges,tagName,tagIcon,tagColor,brandPath,tagMenuIcon,iconChoices,postHistory,QUEUE_LIMIT,NOT_TAGGED,OUTPUT_DESTINATION} from '../src/external-posts.mjs';
 import {emptyFilter,normalizeFilter,matches,facetCounts,activeChips,withoutChip,narrowedBy} from '../src/works-filter.mjs';
 
 const settings=()=>({baselines:{research:{'propensity':{workId:'w-1'}}},baselinesByLocale:{research:{en:{'propensity':{workId:'w-1'}}}}});
@@ -84,7 +84,7 @@ test('a space keeps its tag list and the tags each edition carries now',()=>{
  assert.deepEqual(tagIdsOf({}),[NOT_TAGGED]);
  assert.equal(tagName(byId['seed-wechat-1']),'公众号 · 文章已发');assert.equal(tagName(byId['t-round']),'第二轮');assert.equal(tagName(undefined),'已删除的标记');
  assert.equal(tagName({text:'已发',group:'工作号',platform:'wechat-official-account'}),'公众号 · 工作号 · 已发','a group other than the platform is kept');
- assert.equal(tagIcon(byId['t-cut']),'book-heart');assert.equal(tagIcon(byId['t-round']),'tag');
+ assert.equal(tagIcon(byId['t-cut']),'brand-xiaohongshu');assert.equal(tagIcon(byId['t-round']),'tag');
 });
 
 test('a tag put on or taken off here shows at once, before the Center has it',()=>{
@@ -102,7 +102,7 @@ test('a tag put on or taken off here shows at once, before the Center has it',()
 test('a card shows each tag in its own words with its platform icon, in list order, and flags older versions',()=>{
  const chips=tagChips(editionTags(state,[],{space:'research',workId:'w-1'}),byId,3);
  assert.deepEqual(chips.map(c=>[c.tagId,c.text,c.icon,c.tone]),[
-  ['seed-wechat-1','文章已发 旧版','message-circle','warning'],['t-cut','视频待剪','book-heart',''],['t-old','旧说法 旧版','tag','warning']]);
+  ['seed-wechat-1','文章已发 旧版','brand-wechat','warning'],['t-cut','视频待剪','brand-xiaohongshu',''],['t-old','旧说法 旧版','tag','warning']]);
  assert.equal(chips[0].title,'公众号 · 文章已发：小王-笔记本 于 12/06 挂上，第 2 版；当前是第 3 版');
  assert.equal(tagChips({gone:{revision:1,at:'2026-12-01T00:00:00Z'}},byId,1)[0].text,'已删除的标记');
 });
@@ -157,4 +157,16 @@ test('a carried tag can be swapped for another of its group; only the group join
  assert.deepEqual(tagSwaps({due:{},sent:{}},byId),[],'nothing of the group is left to swap to');
  assert.deepEqual(tagSwaps({loose:{}},byId),[],'a tag without a group has no siblings');
  assert.deepEqual(tagSwaps({gone:{}},byId),[]);
+});
+
+test('a tag is drawn with the icon and colour chosen for it; brand marks come first in the picker',()=>{
+ const own={id:'t',text:'视频待剪',platform:'douyin',icon:'scissors',color:'orange'};
+ assert.equal(tagIcon(own),'scissors');assert.equal(tagColor(own),'#f76b15');assert.equal(tagColor({id:'t',text:'a'}),'');
+ assert.equal(tagIcon({platform:'douyin'}),'brand-douyin');
+ assert.match(brandPath('brand-wechat'),/^M/);assert.equal(brandPath('scissors'),'');assert.equal(brandPath(''),'');
+ assert.equal(tagMenuIcon(own),'scissors');assert.equal(tagMenuIcon({platform:'douyin'}),'music-2','a menu takes Lucide names only');assert.equal(tagMenuIcon({icon:'brand-x'}),'tag');
+ const [brands,symbols]=iconChoices();
+ assert.equal(brands.title,'社交平台');assert.deepEqual(brands.icons.slice(0,3).map(icon=>icon.label),['微信','抖音','小红书']);
+ assert.ok(brands.icons.every(icon=>brandPath(icon.id))&&symbols.icons.every(icon=>!brandPath(icon.id)));
+ assert.equal(tagChips({t:{revision:1,at:''}},{t:own},1)[0].color,'#f76b15');
 });

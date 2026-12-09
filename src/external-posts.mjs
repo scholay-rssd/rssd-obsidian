@@ -2,16 +2,17 @@
 //
 // - On its own, a record each time a writer copies a work as a formatted article or exports its cards.
 // - Tags a person puts on a work or takes off ("文章已发", "贴图待发"…), picked from the organization's shared list.
-//   A tag's text means what it says; the plug-in never reads anything into it. A tag may name a platform, which only
-//   gives it an icon.
+//   A tag's text means what it says; the plug-in never reads anything into it. A tag has an icon and a colour a
+//   person chose for it; without an icon of its own it shows its platform's mark.
 //
 // Records wait in a small queue in the settings until the Center has them, so a copy made offline is still recorded
 // and a tag put on offline shows at once. The record shape and the rule that folds records into "the tags this work
 // carries" are the shared contract; this file adds what only the plug-in needs. Pure, so it is tested without Obsidian.
-import {EXTERNAL_POSTS_CAPABILITY,POST_PLATFORMS,externalPostRequest,currentPostTags,postTag,postTagGroups,taggedBehind} from '../../contracts/external-posts.mjs';
+import {EXTERNAL_POSTS_CAPABILITY,POST_PLATFORMS,POST_TAG_ICONS,POST_TAG_COLORS,POST_TAG_STYLE_CAPABILITY,externalPostRequest,currentPostTags,postTag,postTagIcon,postTagColor,postTagStyle,postTagGroups,taggedBehind} from '../../contracts/external-posts.mjs';
+import {BRAND_ICON_PATHS} from '../../contracts/post-tag-icons.mjs';
 import {baselineBucket} from './settings-log.mjs';
 
-export {EXTERNAL_POSTS_CAPABILITY,POST_PLATFORMS,currentPostTags,postTag,postTagGroups,taggedBehind};
+export {EXTERNAL_POSTS_CAPABILITY,POST_PLATFORMS,POST_TAG_ICONS,POST_TAG_COLORS,POST_TAG_STYLE_CAPABILITY,currentPostTags,postTag,postTagStyle,postTagGroups,taggedBehind};
 /** The destination an output goes to: the formatted article to a WeChat official account, cards to Xiaohongshu. */
 export const OUTPUT_DESTINATION=Object.freeze({article:'wechat-official-account',cards:'xiaohongshu'});
 const OUTPUT_LABELS=Object.freeze({copied:'复制了排版',exported:'导出了卡片'});
@@ -24,8 +25,16 @@ const day=at=>String(at||'').slice(5,10).replace('-','/');
 const who=entry=>entry?.actorName||(String(entry?.actor||'').startsWith('user:')?'所有者':entry?.pending?'这台设备':'已删除的设备');
 const platformLabel=id=>POST_PLATFORMS[id]?.label||'';
 
-/** The Lucide icon of a tag: its platform's, else a plain tag. */
-export const tagIcon=tag=>POST_PLATFORMS[tag?.platform]?.icon||'tag';
+/** The icon a tag is drawn with, an id of POST_TAG_ICONS: its own, else its platform's mark, else a plain tag. */
+export const tagIcon=tag=>postTagIcon(tag);
+/** The hex of a tag's colour, '' when it has none. */
+export const tagColor=tag=>postTagColor(tag);
+/** The SVG path of a brand icon (24 by 24, filled), or '' when the id is a Lucide name. */
+export const brandPath=id=>BRAND_ICON_PATHS[id]||'';
+/** A Lucide name for places that take nothing else (a menu item): the icon itself, or the platform's for a brand mark. */
+export const tagMenuIcon=tag=>{const id=postTagIcon(tag);return brandPath(id)?POST_PLATFORMS[tag?.platform]?.icon||'tag':id;};
+/** The picker's icons in two runs, social platforms first: [{title, icons: [{id, label}]}]. */
+export const iconChoices=()=>[{title:'社交平台',icons:POST_TAG_ICONS.filter(icon=>icon.brand)},{title:'通用',icons:POST_TAG_ICONS.filter(icon=>!icon.brand)}];
 /** A tag's full name: platform, group (when it says more than the platform) and text. A tag no longer listed says so. */
 export function tagName(tag){
  if(!tag)return '已删除的标记';
@@ -120,15 +129,15 @@ export function editionTags(stateBySpace,queue,{space,workId,locale='zh-CN'}={})
 export const tagIdsOf=tags=>{const ids=Object.keys(tags||{});return ids.length?ids:[NOT_TAGGED];};
 
 /**
- * A work's tags as card chips, in the list's order (by group): [{tagId, text, icon, tone, title}]. `text` is the
- * tag's own words; the icon says the platform. A tag put on an older version than `revision` is called out.
+ * A work's tags as card chips, in the list's order (by group): [{tagId, text, icon, color, tone, title}]. `text` is
+ * the tag's own words; `icon` and `color` are the ones chosen for the tag. A tag put on an older version than `revision` is called out.
  */
 export function tagChips(tags,byId,revision){
  const order=postTagGroups(Object.values(byId||{}),{all:true}).flatMap(group=>group.tags.map(tag=>tag.id));
  const rank=id=>{const i=order.indexOf(id);return i<0?order.length:i;},ids=Object.keys(tags||{}).sort((a,b)=>rank(a)-rank(b));
  return ids.map(id=>{
   const entry=tags[id],tag=byId?.[id],behind=taggedBehind(entry,revision);
-  return {tagId:id,text:(tag?.text||'已删除的标记')+(behind?' 旧版':''),icon:tagIcon(tag),tone:behind?'warning':'',
+  return {tagId:id,text:(tag?.text||'已删除的标记')+(behind?' 旧版':''),icon:tagIcon(tag),color:tagColor(tag),tone:behind?'warning':'',
    title:tagName(tag)+'：'+(entry.pending?'刚挂上，还没发到 Center':who(entry)+' 于 '+day(entry.at)+' 挂上')+'，第 '+entry.revision+' 版'+(behind?'；当前是第 '+revision+' 版':'')};
  });
 }

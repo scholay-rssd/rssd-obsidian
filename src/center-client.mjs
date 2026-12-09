@@ -133,7 +133,11 @@ export function createCenterClient({http,origin,token}){
   externalPostsSupported:async workspaceId=>(await capabilities(workspaceId)).includes('external-posts-v2'),
   /** The organization's shared tag list, retired tags included (contracts/external-posts.mjs postTag). */
   externalPostTags:()=>request('/external-post-tags'),
-  /** Add a tag ({text, group?, platform?, requestKey}). The same words in the same group return the tag in use. */
+  /** Whether the space's Center keeps a tag's icon and colour and lets them be changed (`external-post-tag-style-v1`). */
+  postTagStyleSupported:async workspaceId=>(await capabilities(workspaceId)).includes('external-post-tag-style-v1'),
+  /** Change a tag's icon or colour ({icon?, color?}, '' for none). Returns the tag. */
+  styleExternalPostTag:(id,body)=>request('/external-post-tags/'+encodeURIComponent(id)+'/style',{method:'POST',body}),
+  /** Add a tag ({text, group?, platform?, icon?, color?, requestKey}). The same words in the same group return the tag in use. */
   createExternalPostTag:body=>request('/external-post-tags',{method:'POST',body}),
   /** Add one external-post record (contracts/external-posts.mjs). Sending a request key again returns its record. */
   recordExternalPost:body=>request('/external-posts',{method:'POST',body}),
