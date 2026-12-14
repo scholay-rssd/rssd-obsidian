@@ -78,7 +78,10 @@ function build({pages=['p'],...options}){
 
 test('a site-styled set gets the cover when asked: its style is measured with the pages and the mark is supplied',async()=>{
  const covered=await build({cover:{mark:SCHOLAY_MARK}});
- assert.match(covered.style,/\.rssd-cover-brand/);assert.match(covered.style,/font-size:80px/);assert.match(covered.style,/border:1px solid #35695f88/);assert.match(covered.style,/color:#000000/);
+ assert.match(covered.style,/\.rssd-cover-brand/);
+ // The cover's rules must hold from its first piece, the title: the engine measures the card while filling it.
+ assert.ok(covered.style.includes('.rssd-body:has(.rssd-cover-title,.rssd-cover-brand)'));assert.ok(!covered.style.includes(':has(.rssd-cover-brand)'));
+assert.match(covered.style,/font-size:80px/);assert.match(covered.style,/border:1px solid #35695f88/);assert.match(covered.style,/color:#000000/);
  assert.equal(covered.mark,SCHOLAY_MARK);
  // Without the option, in another style, or under a column's own stylesheet, the first card is as before.
  const plain=await build({});
