@@ -167,7 +167,10 @@ export function titleCover(host,{title='',locale='zh-CN'}={}){
 // The title is as large as its length allows: two lines at the largest size, about four at the smallest.
 const coverTitleSize=title=>{const length=[...String(title||'')].reduce((sum,char)=>sum+(/[⺀-￿]/.test(char)?1:.55),0);return length<=14?80:length<=24?72:length<=36?64:length<=52?56:48;};
 const SERIF='"Songti SC","Noto Serif CJK SC","SimSun",Georgia,"Times New Roman",serif';
-const COVER='.rssd-page .rssd-body:has(.rssd-cover-brand)';
+// The cover's rules hold as soon as its title is on the card. The page engine fills a card piece by piece and
+// measures after each, so rules that waited for the brand line left a tall picture at its full height while
+// the card was filled: the brand line then went to a card of its own and the first card was never set as a cover.
+const COVER='.rssd-page .rssd-body:has(.rssd-cover-title,.rssd-cover-brand)';
 // The cover is a column, set like the cover of a journal: a serif title over a short rule, the picture in a
 // fine frame, and the brand line at the foot. Free space is shared above the title and above the brand line.
 // The picture is as wide as the card and gives up height first when the title is long.
