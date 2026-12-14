@@ -31,7 +31,7 @@ import {internalNotes,hasOpenChecks,runHistory,rowNotes,anchorMatches} from './p
 import {WORK_FORMS,formOf,formTarget,tabPlan} from './work-tabs.mjs';
 import {spaceAnnotationState,withAnnotated,annotationStatus,nextToAnnotate} from './annotation-model.mjs';
 import {ANNOTATION_LABELS,emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,narrowedWithin,clearedWithin,spaceChoice,withSpace,activeChips,withoutChip,toggled,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,STATUS_LABELS,CHECK_HINT,WORK_TYPE_LABELS,TOPIC_STATE_LABELS,DATE_RANGES,SORTS} from './works-filter.mjs';
-import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
+import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,liveCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
 import {SettingsLog,baselineBucket} from './settings-log.mjs';
 import {layoutMode,spaceFolderName,VaultLayout,prefixedVault,SPACES} from './vault-layout.mjs';
 import {adoptKey,centerAccess,refreshKey} from './key-vault.mjs';
@@ -110,7 +110,12 @@ const TITLE_STYLE=`
 .rssd-context{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0 0 1.8em;color:var(--text-muted);font-family:var(--font-interface);font-size:var(--font-ui-smaller);line-height:1.6}
 .rssd-context-section{padding:0 6px;border-radius:3px;background:color-mix(in srgb,var(--rssd-section,var(--text-muted)) 14%,transparent);color:var(--rssd-section,var(--text-muted))}
 .rssd-work-note .inline-title,.rssd-work-note .view-header-title-parent,.rssd-work-note .view-header-title,.rssd-work-output .view-header-title-parent,.rssd-work-output .view-header-title{display:none}
-.rssd-work-header{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--font-semibold);padding:0 var(--size-2-2)}
+.rssd-work-header{display:flex;align-items:center;flex:1 1 auto;min-width:0;white-space:nowrap;font-weight:var(--font-semibold);padding:0 var(--size-2-2)}
+.rssd-work-header .rssd-date{flex:0 0 auto;margin-right:2px}
+/* The title is a field that looks like a heading until the pointer or the caret is on it. */
+.rssd-work-header input.rssd-work-title{flex:1 1 auto;min-width:0;height:26px;padding:0 6px;margin:0;outline:none;border:1px solid transparent;border-radius:6px;background:none;box-shadow:none;color:var(--text-normal);font:inherit;font-size:var(--font-ui-medium);font-weight:var(--font-semibold);text-overflow:ellipsis;-webkit-app-region:no-drag}
+.rssd-work-header input.rssd-work-title:hover{background:var(--background-modifier-hover)}
+.rssd-work-header input.rssd-work-title:focus{background:var(--background-modifier-form-field);border-color:var(--interactive-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--interactive-accent) 22%,transparent);text-overflow:clip}
 /* Two rows: the views, then the chosen output's styles, its status, refresh and its action. */
 .rssd-preview-bar,.rssd-preview-controls{display:flex;align-items:center;gap:var(--size-4-2);padding:var(--size-4-1) var(--size-4-2);border-bottom:1px solid var(--background-modifier-border)}
 .rssd-preview-views,.rssd-preview-actions{display:flex;align-items:center;gap:var(--size-2-1);flex:0 0 auto}
@@ -362,11 +367,13 @@ button.rssd-works-tag-link{height:auto;padding:0;border:0;background:none;box-sh
 /* One tab per work: an output tab behind another is folded away, and in front it stands in for its work's note. */
 .workspace-tab-header.rssd-tab-folded{display:none}
 /* The same switch at the start of the header of a work's three tabs: which form this is, and the way to the others. */
-.rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:2px;margin:0 var(--size-4-2) 0 var(--size-2-2);padding:2px;border-radius:7px;background:var(--background-modifier-hover);-webkit-app-region:no-drag}
-.rssd-form-switch button{display:inline-flex;align-items:center;gap:4px;flex:none;height:22px;padding:0 9px;margin:0;border:0;border-radius:5px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:22px;cursor:pointer}
-.rssd-form-switch button svg{width:13px;height:13px}
-.rssd-form-switch button:hover{color:var(--text-normal)}
-.rssd-form-switch button[aria-checked="true"]{background:var(--background-primary);color:var(--text-normal);font-weight:var(--font-semibold);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:2px;margin:0 var(--size-4-3) 0 var(--size-2-2);padding:3px;border:1px solid var(--background-modifier-border);border-radius:9px;background:var(--background-secondary);-webkit-app-region:no-drag}
+.rssd-form-switch button{display:inline-flex;align-items:center;gap:5px;flex:none;height:24px;padding:0 10px;margin:0;border:0;border-radius:6px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-small);line-height:24px;cursor:pointer;transition:background-color .12s,color .12s}
+.rssd-form-switch button svg{width:14px;height:14px}
+.rssd-form-switch button:hover{background:var(--background-modifier-hover);color:var(--text-normal)}
+.rssd-form-switch button:focus-visible{outline:2px solid var(--interactive-accent);outline-offset:1px}
+.rssd-form-switch button[aria-checked="true"]{background:var(--background-primary);color:var(--text-normal);font-weight:var(--font-semibold);box-shadow:0 0 0 1px var(--background-modifier-border),0 1px 3px rgba(0,0,0,.18)}
+.rssd-form-switch button[aria-checked="true"] svg{color:var(--interactive-accent)}
 /* The left sidebar's tab icons are hidden: the ribbon switches between Files, Search and Works. */
 body.rssd-one-row .mod-left-split .workspace-tab-header-container-inner{display:none}
 body.rssd-one-row .mod-left-split .workspace-tab-header-container .workspace-tab-header-spacer{flex:1 1 auto}
@@ -1452,6 +1459,42 @@ export default class RssdPlugin extends Plugin{
  }
  onunload(){this.unloaded=true;window.clearTimeout(this.updateCheckTimer);window.clearTimeout(this.cardsTimer);window.clearTimeout(this.reloadTimer);document.body.removeClass('rssd-one-row');this.autoSync?.stop();this.loginController?.abort();window.clearTimeout(this.titleTimer);this.refreshTitles({restore:true});this.titleStyle?.remove();this.drag?.clear();}
  workLabel(file){return file instanceof TFile&&this.isWork(file)?workLabel(this.app.metadataCache.getFileCache(file)?.frontmatter):null;}
+ /**
+  * A work's line in its tab's header: the date, then the title in a field. Typing there writes the note's title
+  * property (the properties are not on the page), shortly after the last key and again on Enter or on leaving.
+  * Painted again and again, so it keeps its elements and leaves a field alone while it is being typed in.
+  */
+ paintWorkHeader(container,file,label){
+  let header=container.querySelector('.rssd-work-header'),input=header?.querySelector('input.rssd-work-title');
+  if(!header)header=container.createDiv({cls:'rssd-work-header'});
+  if(!input){
+   header.empty();header.createSpan({cls:'rssd-date'});
+   input=header.createEl('input',{cls:'rssd-work-title',type:'text',attr:{'aria-label':'标题',spellcheck:'false'}});
+   const field=DETAIL_FIELDS.find(item=>item.key==='title');let timer=0;
+   const save=async final=>{
+    window.clearTimeout(timer);
+    const target=this.app.vault.getAbstractFileByPath(input.dataset.path||''),shown=input.dataset.title||'',next=cleanValue(field,input.value);
+    if(!(target instanceof TFile))return;
+    if(!next){if(final){input.value=shown;new Notice('标题不能为空。');}return;}
+    if(next===shown){if(final)input.value=shown;return;}
+    input.dataset.title=next;if(final)input.value=next;
+    try{await this.app.fileManager.processFrontMatter(target,properties=>{properties.title=next;});}
+    catch(error){console.error('RSSD work title',error);input.dataset.title=shown;if(final)input.value=shown;new Notice('标题没有保存：'+(error?.message||error),10000);}
+   };
+   input.addEventListener('input',event=>{window.clearTimeout(timer);if(!event.isComposing)timer=window.setTimeout(()=>void save(false),500);});
+   input.addEventListener('keydown',event=>{
+    if(event.isComposing)return;
+    if(event.key==='Enter'){event.preventDefault();input.blur();}
+    else if(event.key==='Escape'){event.preventDefault();window.clearTimeout(timer);input.value=input.dataset.title||'';input.blur();}
+   });
+   input.addEventListener('blur',()=>void save(true));
+   for(const type of ['mousedown','dblclick'])input.addEventListener(type,event=>event.stopPropagation());
+  }
+  const date=header.querySelector('.rssd-date');date.setText(label.date||'');date.toggle(!!label.date);
+  if(input.dataset.path!==file.path){input.dataset.path=file.path;input.dataset.title=label.title;input.value=label.title;}
+  else if(document.activeElement!==input){input.dataset.title=label.title;input.value=label.title;}
+  input.title=label.title;
+ }
  /** Paint titles and dates over ID file names in the explorer, tabs and note headers. Never renames a file. */
  refreshTitles({restore=false}={}){
   try{
@@ -1472,9 +1515,7 @@ export default class RssdPlugin extends Plugin{
     const container=view?.titleContainerEl||view?.containerEl?.querySelector('.view-header-title-container');
     let header=container?.querySelector('.rssd-work-header');
     if(label&&container){
-     if(!header)header=container.createDiv({cls:'rssd-work-header'});
-     header.empty();if(label.date)header.createSpan({cls:'rssd-date',text:label.date});header.createSpan({text:label.title});
-     header.setAttribute('aria-label',file.path);
+     this.paintWorkHeader(container,file,label);
     }else header?.remove();
     const tab=leaf.tabHeaderInnerTitleEl;
     if(tab&&label)tab.setText(labelText(label));else if(tab&&restore&&file)tab.setText(file.basename);
@@ -1729,6 +1770,23 @@ export default class RssdPlugin extends Plugin{
   finally{stripReadingMarks(el);}
  }
  /** The Center versions a note records in its properties, for an output's manifest. */
+ /**
+  * The note as it is on screen. An open editor holds what was typed before Obsidian writes it to disk (about two
+  * seconds after typing stops), so the previews read the editor first and the file only when no editor has it.
+  */
+ async liveContent(file){
+  for(const leaf of this.app.workspace.getLeavesOfType('markdown')){
+   const view=leaf.view;if(view?.file!==file||typeof view.getViewData!=='function')continue;
+   const data=view.getViewData();if(typeof data==='string'&&data)return data;
+  }
+  return this.app.vault.read(file);
+ }
+ /** Whether `content`, the note as it is now, differs from the version last exchanged with the Center (the Works list's "edited"). */
+ async editedLocally(file,content){
+  const at=file&&this.locate(file.path),p=file&&this.app.metadataCache.getFileCache(file)?.frontmatter;if(!at||!p?.['rssd-id'])return false;
+  const base=baselineBucket(this.settings,at.space,String(p['rssd-locale']||'zh-CN'))?.[String(p['rssd-id'])];if(!base?.fingerprint||base.pending)return false;
+  try{const note=noteToWork(content,parseYaml);return !!note&&await syncFingerprint(note.data,localMediaPaths(note.media))!==base.fingerprint;}catch{return false;}
+ }
  noteVersions(file){
   const properties=this.app.metadataCache?.getFileCache(file)?.frontmatter||{},integer=value=>Number.isSafeInteger(value)?value:null;
   return {version:integer(properties['rssd-version']),publishedVersion:integer(properties['rssd-published-version'])};
@@ -1833,6 +1891,8 @@ export default class RssdPlugin extends Plugin{
    if(style==='ai-code'||style==='ai-image'){
     const sample=this.sampleCard(file,style),cloud=sample?null:this.cloudCard(file,style);
     if(cloud){
+     // The Center's set was made from the saved version: once the note differs from it, the set is not this work's cards.
+     if(await this.editedLocally(file,content))throw Object.assign(Error('原文在这套卡片生成之后改过，这里不显示旧卡片。“算法排版”是改后的样子；保存后会按新版本重新生成。'),{code:'cards_outdated'});
      const blobs=await this.cloudCardBlobs(cloud,{signal,onProgress});
      return packageCardPages({source:wechatSource(content,parseYaml),site,style,blobs,engineVersion:this.manifest.version,...this.noteVersions(file)});
     }
@@ -1996,7 +2056,7 @@ export default class RssdPlugin extends Plugin{
      const label=work?this.workLabel(work):null,container=header.querySelector('.view-header-title-container');
      view.containerEl.toggleClass?.('rssd-work-output',!!label);
      let name=container?.querySelector('.rssd-work-header');
-     if(label&&container){if(!name)name=container.createDiv({cls:'rssd-work-header'});name.empty();if(label.date)name.createSpan({cls:'rssd-date',text:label.date});name.createSpan({text:label.title});}
+     if(label&&container)this.paintWorkHeader(container,work,label);
      else name?.remove();
     }
     let bar=header.querySelector('.rssd-form-switch');
@@ -3134,6 +3194,8 @@ class LayoutPreview extends ItemView{
   this.root.addEventListener('click',event=>{if(event.target?.closest?.('a'))event.preventDefault();});
   this.registerEvent(this.app.workspace.on('file-open',file=>{if(file&&this.plugin.isWork(file))void this.show(file);}));
   // Cards are redrawn page by page, so they wait longer for typing to pause.
+  // Typing shows at once: the editor's text is read (see liveContent), without waiting for the file to be written.
+  this.registerEvent(this.app.workspace.on('editor-change',(editor,info)=>{if(this.file&&info?.file===this.file){window.clearTimeout(this.timer);this.timer=window.setTimeout(()=>this.show(this.file),this.target.id==='cards'?1200:250);}}));
   this.registerEvent(this.app.vault.on('modify',file=>{if(file===this.file){window.clearTimeout(this.timer);this.timer=window.setTimeout(()=>this.show(this.file),this.target.id==='cards'?2500:800);}}));
   // A column stylesheet added, changed or removed: the AI tab comes or goes, and AI cards are drawn again.
   if(this.target.id==='cards'){
@@ -3364,7 +3426,7 @@ class LayoutPreview extends ItemView{
  }
  /** If the writer has not picked a style for this work, open it on the best set it now has. */
  betterDefault(){
-  if(!this.file||this.style!==this.defaultStyle)return;
+  if(!this.file||this.style!==this.defaultStyle||this.edited)return;
   const best=this.plugin.defaultStyle('cards',this.file);if(best===this.style)return;
   this.defaultStyle=this.style=best;this.drawTabs(this.file);void this.show(this.file,{force:true});
  }
@@ -3459,8 +3521,15 @@ class LayoutPreview extends ItemView{
   const seq=++this.seq;
   if(!file){this.abort?.abort();this.file=null;this.content=null;this.result=null;this.message('Open a work to preview it.');return;}
   try{
-   const content=await this.app.vault.read(file);
+   const content=await this.plugin.liveContent(file);
    if(seq!==this.seq)return;
+   if(this.target.id==='cards'){
+    // A work edited since its last save has no AI set of its own: unless the writer picked a tab, the view shows
+    // the cards laid out here from the text as it is, and goes back to the AI set when the edit is undone or saved.
+    this.edited=await this.plugin.editedLocally(file,content);if(seq!==this.seq)return;
+    const style=liveCardStyle({style:this.style,defaultStyle:this.defaultStyle,edited:this.edited,best:this.plugin.defaultStyle('cards',file)});
+    if(style!==this.style){this.defaultStyle=this.style=style;this.drawTabs(file);}
+   }
    if(!force&&file===this.file&&content===this.content&&this.result&&this.renderedStyle===this.style&&!this.stage.hasClass('is-loading')&&!this.loadingTimer)return;
    // A newer request replaces one still being laid out.
    this.abort?.abort();const abort=this.abort=new AbortController();
@@ -3485,7 +3554,7 @@ class LayoutPreview extends ItemView{
     page.append(title,body);this.root.replaceChildren(style,page);
    }
    this.contentEl.scrollTop=scroll;
-  }catch(error){if(seq===this.seq&&error?.name!=='AbortError'){this.file=file;this.content=null;this.result=null;this.message(error.code==='no_pictures'?'这篇稿件没有可用的正文配图。':error.code==='note_has_no_cards'?'A note has no card set: its pictures are its content. Cards are made from long articles.':'Could not preview: '+error.message);this.actionButton.disabled=true;}}
+  }catch(error){if(seq===this.seq&&error?.name!=='AbortError'){this.file=file;this.content=null;this.result=null;this.message(error.code==='no_pictures'?'这篇稿件没有可用的正文配图。':error.code==='cards_outdated'?error.message:error.code==='note_has_no_cards'?'A note has no card set: its pictures are its content. Cards are made from long articles.':'Could not preview: '+error.message);this.actionButton.disabled=true;}}
  }
 }
 
