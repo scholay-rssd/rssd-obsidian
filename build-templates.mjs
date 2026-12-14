@@ -44,6 +44,19 @@ export function wechatSites(file=new URL('../sites/profiles.json',import.meta.ur
  return sites;
 }
 /**
+ * Each space's site icon as a data URL, for the space switcher: the 32-pixel icon the site's branding names.
+ * A site without one is left out; the switcher then draws the first letter of its name.
+ */
+export function siteIcons(file=new URL('../sites/profiles.json',import.meta.url),branding=new URL('../sites/branding/',import.meta.url)){
+ const manifest=JSON.parse(readFileSync(new URL('manifest.json',branding),'utf8')),icons={};
+ for(const profile of JSON.parse(readFileSync(file,'utf8'))){
+  const name=manifest[profile?.id]?.icons?.png32;
+  if(typeof profile?.spaceId!=='string'||typeof name!=='string'||!/^[a-z0-9][a-z0-9.-]*\.png$/.test(name))continue;
+  icons[profile.spaceId]='data:image/png;base64,'+readFileSync(new URL(name,branding)).toString('base64');
+ }
+ return icons;
+}
+/**
  * KaTeX's stylesheet for drawing formulas as pictures: the rules without their fonts, and each font face on
  * its own with the WOFF2 font inside, so a picture can carry only the faces its formula uses.
  */

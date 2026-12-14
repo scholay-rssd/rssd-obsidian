@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,dateRangeText,datePreset,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER} from '../src/works-filter.mjs';
+import {emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,dateRangeText,datePreset,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,spaceChoice,withSpace,narrowedWithin,clearedWithin} from '../src/works-filter.mjs';
 
 const work=(id,extra={})=>({id,title:'T '+id,summary:'S '+id,date:'2026-11-10',locale:'zh-CN',section:'methods',author:'研究方法',category:'方法百科',...extra});
 const works=[
@@ -209,4 +209,22 @@ test('works can be listed by a tag they do not carry, alone or beside one they d
  assert.deepEqual(withoutChip(filter,{facet:'withoutTags',value:'cards'}).withoutTags,[]);
  assert.deepEqual(normalizeFilter({withoutTags:['none','x','x']}).withoutTags,['x'],'"no tag" has no opposite');
  assert.equal(facetCounts(tagged,{...emptyFilter(),withoutTags:['cards']},()=>({})).postTags.get('sent'),1,'counts are of the works still listed');
+});
+
+test('the list is in one space or in all of them, and the space is not counted as a filter',()=>{
+ const all=emptyFilter();
+ assert.equal(spaceChoice(all),'');
+ const one=withSpace({...all,status:'edited',sections:['pets/cats']},'pets');
+ assert.deepEqual(one.spaces,['pets']);assert.equal(spaceChoice(one),'pets');assert.equal(one.status,'edited');
+ // The space is where the list is: only the status and the section narrow it.
+ assert.equal(narrowedBy(one),3);assert.equal(narrowedWithin(one),2);assert.equal(narrowedWithin(withSpace(all,'pets')),0);
+ // Moving to another space replaces the choice; the sections left behind go with withinSpaces, as in the view.
+ const moved=withSpace(one,'legis');
+ assert.deepEqual(moved.spaces,['legis']);assert.deepEqual(withinSpaces(moved,id=>id.split('/')[0],one).sections,[]);
+ assert.deepEqual(withSpace(one,'').spaces,[]);
+ // A filter kept by an earlier version may name several spaces: it still applies, and is shown as several.
+ assert.equal(spaceChoice({...all,spaces:['pets','legis']}),null);
+ // Clearing the filters keeps the language and the space.
+ const cleared=clearedWithin({...one,locale:'en'});
+ assert.deepEqual(cleared,{...emptyFilter('en'),spaces:['pets']});
 });

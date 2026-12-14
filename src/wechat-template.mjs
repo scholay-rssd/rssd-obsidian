@@ -5,6 +5,8 @@ import {renamedSiteId} from '../../contracts/site-renames.mjs';
 
 export const WECHAT_TEMPLATES=typeof RSSD_WECHAT_TEMPLATES==='object'&&RSSD_WECHAT_TEMPLATES?RSSD_WECHAT_TEMPLATES:{};
 export const CARD_TEMPLATES=typeof RSSD_CARD_TEMPLATES==='object'&&RSSD_CARD_TEMPLATES?RSSD_CARD_TEMPLATES:{};
+/** Each space's site icon as a data URL (see siteIcons in build-templates.mjs); empty outside a build. */
+export const SITE_ICONS=typeof RSSD_SITE_ICONS==='object'&&RSSD_SITE_ICONS?RSSD_SITE_ICONS:{};
 export const WECHAT_SITES=typeof RSSD_WECHAT_SITES==='object'&&RSSD_WECHAT_SITES?RSSD_WECHAT_SITES:{};
 const own=(object,key)=>object&&typeof key==='string'&&Object.prototype.hasOwnProperty.call(object,key)?object[key]:undefined;
 
