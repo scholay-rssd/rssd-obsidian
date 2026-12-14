@@ -30,7 +30,7 @@ import {agoText,cardChips,cardStatus,cardAttention,shortDate,mediaName,noteFacts
 import {internalNotes,hasOpenChecks,runHistory,rowNotes,anchorMatches} from './private-notes.mjs';
 import {WORK_FORMS,formOf,formTarget,tabPlan} from './work-tabs.mjs';
 import {spaceAnnotationState,withAnnotated,annotationStatus,nextToAnnotate} from './annotation-model.mjs';
-import {ANNOTATION_LABELS,emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,activeChips,withoutChip,toggled,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,STATUS_LABELS,CHECK_HINT,WORK_TYPE_LABELS,TOPIC_STATE_LABELS,DATE_RANGES,SORTS} from './works-filter.mjs';
+import {ANNOTATION_LABELS,emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,narrowedWithin,clearedWithin,spaceChoice,withSpace,activeChips,withoutChip,toggled,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,STATUS_LABELS,CHECK_HINT,WORK_TYPE_LABELS,TOPIC_STATE_LABELS,DATE_RANGES,SORTS} from './works-filter.mjs';
 import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
 import {SettingsLog,baselineBucket} from './settings-log.mjs';
 import {layoutMode,spaceFolderName,VaultLayout,prefixedVault,SPACES} from './vault-layout.mjs';
@@ -39,7 +39,7 @@ import {updateFromCenter,rollback,diskVersion,newerVersion} from './self-update.
 import {SITE_SECTIONS} from '../../contracts/site-sections.mjs';
 import {sectionWorkPolicy,MAX_WORK_TAGS} from '../../contracts/work-types.mjs';
 import {wechatHtml,wechatSource,copyRich} from './wechat.mjs';
-import {wechatTemplate,wechatSite,cardTemplate,WECHAT_SITES} from './wechat-template.mjs';
+import {wechatTemplate,wechatSite,cardTemplate,WECHAT_SITES,SITE_ICONS} from './wechat-template.mjs';
 import {decorateWechat,ARTICLE_THEMES,defaultArticleTheme} from './wechat-designs.mjs';
 import {buildCards,packageCardPages,cardSetRefusal,TITLE_COVER_SITES} from './cards.mjs';
 import {SCHOLAY_MARK} from './brand-mark.mjs';
@@ -212,6 +212,28 @@ const TITLE_STYLE=`
 .rssd-works{display:flex;flex-direction:column;padding:0!important}
 .rssd-works-top{position:sticky;top:0;z-index:2;padding:var(--size-4-2) var(--size-4-2) var(--size-4-1);background:var(--background-secondary);border-bottom:1px solid var(--background-modifier-border)}
 .rssd-works-bar{display:flex;align-items:center;gap:var(--size-2-2)}
+.rssd-space-nav{margin-bottom:var(--size-4-2)}
+.rssd-space-nav button{box-shadow:none;height:auto;cursor:pointer}
+.rssd-space-nav button.rssd-space-head{display:flex;align-items:center;gap:var(--size-4-2);width:100%;padding:6px 8px;border:1px solid var(--background-modifier-border);border-radius:var(--radius-m);background:var(--background-primary);text-align:left}
+.rssd-space-nav button.rssd-space-head:hover{border-color:var(--background-modifier-border-hover)}
+.rssd-space-nav button.rssd-space-head.is-open{border-color:var(--interactive-accent)}
+.rssd-space-icon{flex:none;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;overflow:hidden;background:#fff;color:#111;font-weight:600;font-size:14px;line-height:1}
+.rssd-space-icon img{display:block;width:100%;height:100%;object-fit:contain}
+.rssd-space-icon.is-all{background:var(--background-modifier-hover);color:var(--text-muted)}
+.rssd-space-icon.is-all svg{width:16px;height:16px}
+.rssd-space-icon.is-letter{background:var(--interactive-accent);color:var(--text-on-accent)}
+.rssd-space-names{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rssd-space-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--font-semibold);color:var(--text-normal);line-height:1.3}
+.rssd-space-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-ui-smaller);color:var(--text-muted);line-height:1.3}
+.rssd-space-switch{flex:none;display:flex;color:var(--text-faint)}
+.rssd-space-switch svg{width:14px;height:14px}
+.rssd-space-list{display:flex;flex-direction:column;gap:1px;margin-top:4px;padding:4px;max-height:min(60vh,420px);overflow-y:auto;border:1px solid var(--background-modifier-border);border-radius:var(--radius-m);background:var(--background-primary)}
+.rssd-space-nav button.rssd-space-row{display:flex;align-items:center;gap:var(--size-4-2);width:100%;padding:4px 6px;border:0;border-radius:var(--radius-s);background:none;text-align:left;justify-content:flex-start}
+.rssd-space-nav button.rssd-space-row:hover,.rssd-space-nav button.rssd-space-row:focus-visible{background:var(--background-modifier-hover)}
+.rssd-space-row .rssd-space-icon{width:22px;height:22px;border-radius:5px;font-size:12px}
+.rssd-space-row-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-normal)}
+.rssd-space-row-count{flex:none;font-size:var(--font-ui-smaller);color:var(--text-faint);font-variant-numeric:tabular-nums}
+.rssd-space-row.is-all{margin-top:3px;border-top:1px solid var(--background-modifier-border);border-radius:0 0 var(--radius-s) var(--radius-s);padding-top:7px}
 .rssd-works-search{flex:1 1 auto;min-width:0;width:100%;font-size:var(--font-ui-small)}
 .rssd-works-layout,.rssd-works-filter{flex:0 0 auto}
 .rssd-works-filter{position:relative}.rssd-works-filter.is-active{color:var(--interactive-accent)}
@@ -2275,7 +2297,7 @@ class WorksFilterPanel{
   el.empty();
   const head=el.createDiv({cls:'rssd-filter-head'});
   head.createSpan({cls:'rssd-filter-head-count',text:'列出 '+c.dates+' 篇'});
-  const reset=head.createEl('button',{text:'重置'});reset.dataset.key='reset';reset.disabled=!narrowedBy(f);reset.addEventListener('click',()=>set(emptyFilter(view.filterState.locale)));
+  const reset=head.createEl('button',{text:'重置'});reset.dataset.key='reset';reset.disabled=!narrowedWithin(f);reset.addEventListener('click',()=>set(clearedWithin(view.filterState)));
   const shut=head.createDiv({cls:'clickable-icon',attr:{role:'button',tabindex:'0','aria-label':'收起筛选'}});setIcon(shut,'x');onPress(shut,()=>{this.close();this.anchor.focus();});
   // A folded group still says how many of its values are chosen. Returns the group to fill, or null when folded.
   const group=(id,title,chosen=0,fallback=FILTER_GROUPS_OPEN[id]===true)=>{
@@ -2329,10 +2351,8 @@ class WorksFilterPanel{
   const status=group('status','状态',f.status!=='all'?1:0);
   segments(status,'status',[['all',STATUS_LABELS.all,c.status.all],['edited',STATUS_LABELS.edited,c.status.edited],['check',STATUS_LABELS.check,c.status.check,CHECK_HINT]],f.status,id=>set({...view.filterState,status:id}));
   if(view.filling)note(status,'正在核对哪些作品有改动，数字还会变。');
-  // A vault of several spaces can be narrowed to some of them; with one space there is nothing to choose. Every
-  // space stays listed, so the way to another one is always there.
+  // Which space the list is in is chosen above the list (see drawSpaces), not here.
   const spaceIds=[...new Set([...view.plugin.syncSpaces(),...c.spaces.keys(),...f.spaces])].filter(Boolean);
-  if(spaceIds.length>1||f.spaces.length)options(group('spaces','空间',f.spaces.length),'spaces',spaceIds.map(id=>({value:id,name:view.spaceName(id),count:c.spaces.get(id)||0})),true);
   // Sections in the site's order, then any the site does not name.
   // A vault of several spaces has dozens of sections between them: they are offered for the chosen spaces only.
   const several=spaceIds.length>1,spaceOf=id=>names.get(id)?.space||(several?String(id).split('/')[0]:'');
@@ -2340,7 +2360,7 @@ class WorksFilterPanel{
   // With several spaces chosen, each section says whose it is, since two sites may use the same name.
   const ofSpace=id=>several&&f.spaces.length!==1?' · '+view.spaceName(spaceOf(id)):'';
   const sections=group('sections','栏目',f.sections.length);
-  if(several&&!f.spaces.length&&sections){if(f.sections.length)options(sections,'sections',sectionIds.map(id=>({value:id,name:(view.sectionName(id)||'没有栏目')+ofSpace(id),count:c.sections.get(id)||0})));note(sections,'这个仓库有 '+spaceIds.length+' 个空间。先在“空间”里选一个，这里再列出它的栏目。');}
+  if(several&&!f.spaces.length&&sections){if(f.sections.length)options(sections,'sections',sectionIds.map(id=>({value:id,name:(view.sectionName(id)||'没有栏目')+ofSpace(id),count:c.sections.get(id)||0})));note(sections,'这个仓库有 '+spaceIds.length+' 个空间。先在列表上方选一个站点，这里再列出它的栏目。');}
   else options(sections,'sections',sectionIds.map(id=>({value:id,name:(view.sectionName(id)||'没有栏目')+ofSpace(id),count:c.sections.get(id)||0})));
   const dates=group('dates','日期',f.range||f.from||f.to?1:0);
   if(dates){
@@ -2419,6 +2439,8 @@ class WorksView extends ItemView{
  build(){
   const el=this.contentEl;el.empty();el.addClass('rssd-works');
   const top=el.createDiv({cls:'rssd-works-top'});
+  // Which site's works are listed: a switcher above everything else, in a vault of several spaces.
+  this.spaceHost=top.createDiv({cls:'rssd-space-nav'});this.spaceHost.hide();
   const bar=top.createDiv({cls:'rssd-works-bar'});
   const search=bar.createEl('input',{type:'search',cls:'rssd-works-search',attr:{placeholder:'搜索标题、摘要、作者、分类'}});
   search.addEventListener('input',()=>{this.query=search.value;this.render();});
@@ -2587,7 +2609,7 @@ class WorksView extends ItemView{
   // One list in the chosen order (newest first by the work's own date unless changed); the section is a label on each work.
   const shown=this.matched=sorted(inLanguage.filter(work=>matches(work,dated,{...context(work),query:this.query})),this.sort);
   this.contentEl.toggleClass('is-english',f.locale==='en');this.pairs=this.editionIndex();
-  this.markFilter();this.panel?.draw();
+  this.markFilter();this.drawSpaces();this.panel?.draw();
   this.list.empty();this.list.toggleClass('is-cards',this.layout==='cards');this.shown.clear();
   const none=this.plugin.multiSpace()&&!this.plugin.syncSpaces().length?'No spaces in this vault yet. Tick the spaces to keep under Settings → RSSD.':'No works yet. Use Update to get them from the Center.';
   if(!shown.length)this.list.createDiv({cls:'rssd-works-empty',text:inLanguage.length?'No works match.':none});
@@ -2597,6 +2619,42 @@ class WorksView extends ItemView{
   this.edited=inLanguage.filter(work=>work.kind!=='topic'&&this.states.get(work.file.path)?.state==='edited').map(work=>work.file);
   const works=list=>list.filter(work=>work.kind!=='topic');
   this.mark();this.renderFoot();void this.fillStates(works(every));void this.fillWriters(works([...this.shown.values(),...inLanguage]));void this.fillTopicEdits([...this.shown.values()].filter(work=>work.kind==='topic'));
+ }
+ /**
+  * The space switcher: a button naming the space the list is in, with the site's icon, which opens the other
+  * spaces in place, each with its icon and how many works it would list, and "all sites" last. One space or all
+  * of them: the list is in a space the way a page is in a site, so this is not a facet of the filter panel.
+  */
+ drawSpaces(){
+  const host=this.spaceHost;if(!host)return;
+  const f=this.filterState,counts=this.counts?.spaces||new Map(),ids=[...new Set([...this.plugin.syncSpaces(),...counts.keys(),...f.spaces])].filter(Boolean);
+  host.empty();host.toggle(ids.length>1||f.spaces.length>0);if(ids.length<2&&!f.spaces.length)return;
+  const choice=spaceChoice(f),total=ids.reduce((sum,id)=>sum+(counts.get(id)||0),0),open=!!this.spacesOpen;
+  const icon=(el,id)=>{
+   const holder=el.createSpan({cls:'rssd-space-icon'}),src=id&&(SITE_ICONS[id]||(wechatSite(id)?.id==='scholay-today'?SCHOLAY_MARK:''));
+   if(!id){holder.addClass('is-all');setIcon(holder,'layout-grid');}
+   else if(src){const img=holder.createEl('img');img.src=src;img.alt='';}
+   else{holder.addClass('is-letter');holder.setText([...this.spaceName(id)][0]||'?');}
+  };
+  const host_=id=>{try{return new URL(wechatSite(id)?.origin||'').host;}catch{return '';}};
+  const pick=space=>{this.spacesOpen=false;this.setFilter(withSpace(this.filterState,space));};
+  const head=host.createEl('button',{cls:'rssd-space-head'+(open?' is-open':''),attr:{'aria-expanded':String(open),'aria-label':'切换站点'}});
+  icon(head,choice||'');
+  const names=head.createSpan({cls:'rssd-space-names'});
+  names.createSpan({cls:'rssd-space-name',text:choice?this.spaceName(choice):choice===''?'全部站点':f.spaces.length+' 个站点'});
+  names.createSpan({cls:'rssd-space-sub',text:choice?[host_(choice),(counts.get(choice)||0)+' 篇'].filter(Boolean).join(' · '):choice===''?ids.length+' 个站点 · '+total+' 篇':f.spaces.map(id=>this.spaceName(id)).join('、')});
+  setIcon(head.createSpan({cls:'rssd-space-switch'}),open?'chevron-up':'chevrons-up-down');
+  head.addEventListener('click',()=>{this.spacesOpen=!open;this.drawSpaces();if(!open)this.spaceHost.querySelector('.rssd-space-row')?.focus();else this.spaceHost.querySelector('.rssd-space-head')?.focus();});
+  if(!open)return;
+  const list=host.createDiv({cls:'rssd-space-list',attr:{role:'listbox','aria-label':'站点'}});
+  list.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.spacesOpen=false;this.drawSpaces();this.spaceHost.querySelector('.rssd-space-head')?.focus();}});
+  const row=(id,name,count)=>{
+   const b=list.createEl('button',{cls:'rssd-space-row'+(id?'':' is-all'),attr:{role:'option'}});icon(b,id);
+   b.createSpan({cls:'rssd-space-row-name',text:name});b.createSpan({cls:'rssd-space-row-count',text:String(count)});
+   b.addEventListener('click',()=>pick(id));
+  };
+  for(const id of ids)if(id!==choice)row(id,this.spaceName(id),counts.get(id)||0);
+  if(choice!=='')row('','全部站点',total);
  }
  /** A section's name; a section the site catalog does not name shows its own ID, never the space prefix. */
  sectionName(id){return this.names?.get(id)?.name||String(id||'').split('/').pop()||'';}
@@ -2615,16 +2673,16 @@ class WorksView extends ItemView{
  /** The filter button's badge and tooltip, and one removable chip per filter in force under the search box. */
  markFilter(){
   if(!this.filterButton)return;
-  const f=this.filterState,n=narrowedBy(f);
+  const f=this.filterState,n=narrowedWithin(f);
   this.filterButton.toggleClass('is-active',n>0);this.filterBadge.setText(n?String(n):'');this.filterBadge.toggle(n>0);
   this.filterButton.setAttribute('aria-label',n?'筛选：列出 '+(this.counts?.dates??'')+' 篇':'筛选作品');
   this.active.empty();
-  const postTags=this.plugin.allPostTags(),chips=activeChips(f,{sectionName:id=>this.sectionName(id),spaceName:id=>this.spaceName(id),tagName:id=>tagName(postTags[id])});
+  const postTags=this.plugin.allPostTags(),chips=activeChips(f,{sectionName:id=>this.sectionName(id),spaceName:id=>this.spaceName(id),tagName:id=>tagName(postTags[id])}).filter(chip=>chip.facet!=='spaces');
   for(const chip of chips){
    const tag=this.active.createEl('button',{cls:'rssd-works-tag'});tag.createSpan({text:chip.text});setIcon(tag.createSpan({cls:'rssd-works-tag-x'}),'x');
    tag.setAttribute('aria-label','去掉这项筛选');tag.addEventListener('click',()=>this.setFilter(withoutChip(this.filterState,chip)));
   }
-  if(chips.length>1){const clear=this.active.createEl('button',{cls:'rssd-works-clear',text:'全部清除'});clear.addEventListener('click',()=>this.setFilter(emptyFilter(f.locale)));}
+  if(chips.length>1){const clear=this.active.createEl('button',{cls:'rssd-works-clear',text:'全部清除'});clear.addEventListener('click',()=>this.setFilter(clearedWithin(this.filterState)));}
   this.drawTagStrip();
  }
  item(group,work){this.shown.set(work.file.path,work);if(work.kind==='topic')return this.topicCard(group,work);return this.layout==='cards'?this.card(group,work):this.row(group,work);}

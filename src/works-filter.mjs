@@ -181,6 +181,18 @@ export function toggled(filter,facet,value){
 }
 /** The filter with fixed dates (which replace a named range) or with a named range (which replaces fixed dates). */
 export function withDateChoice(filter,{range='',from='',to=''}){return normalizeFilter({...filter,range,from:range?'':from,to:range?'':to});}
+/**
+ * The space the works list is in. The list is in one space or in all of them, chosen with the switcher above
+ * the list and not in the filter panel: '' for all spaces, a space's id for one, and null when a filter kept
+ * by an earlier version names several.
+ */
+export const spaceChoice=filter=>!filter.spaces.length?'':filter.spaces.length===1?filter.spaces[0]:null;
+/** The filter moved to one space ('' for all of them). Everything else stays; withinSpaces then drops the sections left behind. */
+export const withSpace=(filter,space)=>normalizeFilter({...filter,spaces:space?[space]:[]});
+/** How many facets narrow the list within the chosen space: the space itself is where the list is, not a filter. */
+export const narrowedWithin=filter=>narrowedBy(filter)-(filter.spaces.length>0);
+/** A filter with nothing narrowed, in the same language and the same space. */
+export const clearedWithin=filter=>({...emptyFilter(filter.locale),spaces:[...filter.spaces]});
 /** A section of a space that is not chosen can match nothing, so it is dropped: with spaces chosen, the sections of
  * the others; and the sections of a space just taken out (`before` is the filter as it was). `spaceOfSection(id)`
  * names a section's space, or nothing when it is not known. */
