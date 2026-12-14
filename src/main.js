@@ -31,7 +31,7 @@ import {internalNotes,hasOpenChecks,runHistory,rowNotes,anchorMatches} from './p
 import {WORK_FORMS,formOf,formTarget,tabPlan} from './work-tabs.mjs';
 import {spaceAnnotationState,withAnnotated,annotationStatus,nextToAnnotate} from './annotation-model.mjs';
 import {ANNOTATION_LABELS,emptyFilter,normalizeFilter,matches,facetCounts,narrowedBy,narrowedWithin,clearedWithin,spaceChoice,withSpace,activeChips,withoutChip,toggled,withDates,withDateChoice,withinSpaces,sorted,NO_WRITER,CARD_VARIANTS,STAGE_LABELS,STATUS_LABELS,CHECK_HINT,WORK_TYPE_LABELS,TOPIC_STATE_LABELS,DATE_RANGES,SORTS} from './works-filter.mjs';
-import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
+import {CARD_STYLE_ICONS,CARD_STYLE_ORDER,preferredCardStyle,liveCardStyle,styleOptions,nextStyle} from './style-switch.mjs';
 import {SettingsLog,baselineBucket} from './settings-log.mjs';
 import {layoutMode,spaceFolderName,VaultLayout,prefixedVault,SPACES} from './vault-layout.mjs';
 import {adoptKey,centerAccess,refreshKey} from './key-vault.mjs';
@@ -1729,6 +1729,23 @@ export default class RssdPlugin extends Plugin{
   finally{stripReadingMarks(el);}
  }
  /** The Center versions a note records in its properties, for an output's manifest. */
+ /**
+  * The note as it is on screen. An open editor holds what was typed before Obsidian writes it to disk (about two
+  * seconds after typing stops), so the previews read the editor first and the file only when no editor has it.
+  */
+ async liveContent(file){
+  for(const leaf of this.app.workspace.getLeavesOfType('markdown')){
+   const view=leaf.view;if(view?.file!==file||typeof view.getViewData!=='function')continue;
+   const data=view.getViewData();if(typeof data==='string'&&data)return data;
+  }
+  return this.app.vault.read(file);
+ }
+ /** Whether `content`, the note as it is now, differs from the version last exchanged with the Center (the Works list's "edited"). */
+ async editedLocally(file,content){
+  const at=file&&this.locate(file.path),p=file&&this.app.metadataCache.getFileCache(file)?.frontmatter;if(!at||!p?.['rssd-id'])return false;
+  const base=baselineBucket(this.settings,at.space,String(p['rssd-locale']||'zh-CN'))?.[String(p['rssd-id'])];if(!base?.fingerprint||base.pending)return false;
+  try{const note=noteToWork(content,parseYaml);return !!note&&await syncFingerprint(note.data,localMediaPaths(note.media))!==base.fingerprint;}catch{return false;}
+ }
  noteVersions(file){
   const properties=this.app.metadataCache?.getFileCache(file)?.frontmatter||{},integer=value=>Number.isSafeInteger(value)?value:null;
   return {version:integer(properties['rssd-version']),publishedVersion:integer(properties['rssd-published-version'])};
@@ -1833,6 +1850,8 @@ export default class RssdPlugin extends Plugin{
    if(style==='ai-code'||style==='ai-image'){
     const sample=this.sampleCard(file,style),cloud=sample?null:this.cloudCard(file,style);
     if(cloud){
+     // The Center's set was made from the saved version: once the note differs from it, the set is not this work's cards.
+     if(await this.editedLocally(file,content))throw Object.assign(Error('原文在这套卡片生成之后改过，这里不显示旧卡片。“算法排版”是改后的样子；保存后会按新版本重新生成。'),{code:'cards_outdated'});
      const blobs=await this.cloudCardBlobs(cloud,{signal,onProgress});
      return packageCardPages({source:wechatSource(content,parseYaml),site,style,blobs,engineVersion:this.manifest.version,...this.noteVersions(file)});
     }
@@ -3134,6 +3153,8 @@ class LayoutPreview extends ItemView{
   this.root.addEventListener('click',event=>{if(event.target?.closest?.('a'))event.preventDefault();});
   this.registerEvent(this.app.workspace.on('file-open',file=>{if(file&&this.plugin.isWork(file))void this.show(file);}));
   // Cards are redrawn page by page, so they wait longer for typing to pause.
+  // Typing shows at once: the editor's text is read (see liveContent), without waiting for the file to be written.
+  this.registerEvent(this.app.workspace.on('editor-change',(editor,info)=>{if(this.file&&info?.file===this.file){window.clearTimeout(this.timer);this.timer=window.setTimeout(()=>this.show(this.file),this.target.id==='cards'?1200:250);}}));
   this.registerEvent(this.app.vault.on('modify',file=>{if(file===this.file){window.clearTimeout(this.timer);this.timer=window.setTimeout(()=>this.show(this.file),this.target.id==='cards'?2500:800);}}));
   // A column stylesheet added, changed or removed: the AI tab comes or goes, and AI cards are drawn again.
   if(this.target.id==='cards'){
@@ -3364,7 +3385,7 @@ class LayoutPreview extends ItemView{
  }
  /** If the writer has not picked a style for this work, open it on the best set it now has. */
  betterDefault(){
-  if(!this.file||this.style!==this.defaultStyle)return;
+  if(!this.file||this.style!==this.defaultStyle||this.edited)return;
   const best=this.plugin.defaultStyle('cards',this.file);if(best===this.style)return;
   this.defaultStyle=this.style=best;this.drawTabs(this.file);void this.show(this.file,{force:true});
  }
@@ -3459,8 +3480,15 @@ class LayoutPreview extends ItemView{
   const seq=++this.seq;
   if(!file){this.abort?.abort();this.file=null;this.content=null;this.result=null;this.message('Open a work to preview it.');return;}
   try{
-   const content=await this.app.vault.read(file);
+   const content=await this.plugin.liveContent(file);
    if(seq!==this.seq)return;
+   if(this.target.id==='cards'){
+    // A work edited since its last save has no AI set of its own: unless the writer picked a tab, the view shows
+    // the cards laid out here from the text as it is, and goes back to the AI set when the edit is undone or saved.
+    this.edited=await this.plugin.editedLocally(file,content);if(seq!==this.seq)return;
+    const style=liveCardStyle({style:this.style,defaultStyle:this.defaultStyle,edited:this.edited,best:this.plugin.defaultStyle('cards',file)});
+    if(style!==this.style){this.defaultStyle=this.style=style;this.drawTabs(file);}
+   }
    if(!force&&file===this.file&&content===this.content&&this.result&&this.renderedStyle===this.style&&!this.stage.hasClass('is-loading')&&!this.loadingTimer)return;
    // A newer request replaces one still being laid out.
    this.abort?.abort();const abort=this.abort=new AbortController();
@@ -3485,7 +3513,7 @@ class LayoutPreview extends ItemView{
     page.append(title,body);this.root.replaceChildren(style,page);
    }
    this.contentEl.scrollTop=scroll;
-  }catch(error){if(seq===this.seq&&error?.name!=='AbortError'){this.file=file;this.content=null;this.result=null;this.message(error.code==='no_pictures'?'这篇稿件没有可用的正文配图。':error.code==='note_has_no_cards'?'A note has no card set: its pictures are its content. Cards are made from long articles.':'Could not preview: '+error.message);this.actionButton.disabled=true;}}
+  }catch(error){if(seq===this.seq&&error?.name!=='AbortError'){this.file=file;this.content=null;this.result=null;this.message(error.code==='no_pictures'?'这篇稿件没有可用的正文配图。':error.code==='cards_outdated'?error.message:error.code==='note_has_no_cards'?'A note has no card set: its pictures are its content. Cards are made from long articles.':'Could not preview: '+error.message);this.actionButton.disabled=true;}}
  }
 }
 

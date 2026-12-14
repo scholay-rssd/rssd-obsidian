@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CARD_STYLE_ICONS,styleOptions,nextStyle} from '../src/style-switch.mjs';
+import {readFileSync} from 'node:fs';
+import {CARD_STYLE_ICONS,styleOptions,nextStyle,liveCardStyle} from '../src/style-switch.mjs';
 
 const styles=[{id:'site',label:'算法排版'},{id:'ai-code',label:'智能排版'},{id:'ai-image',label:'模型生图'}];
 
@@ -31,4 +32,24 @@ test('cards open on 模型生图, then 智能排版, and fall back to 算法排�
  assert.equal(preferredCardStyle(()=>true),'ai-image');
  assert.equal(preferredCardStyle(id=>id==='ai-code'),'ai-code');
  assert.equal(preferredCardStyle(()=>false),'site');
+});
+
+test('an edited work shows the cards laid out from its text, unless the writer picked a tab',()=>{
+ // Opened on its AI set, then edited: the set was made from the saved version, so the view moves to the live layout.
+ assert.equal(liveCardStyle({style:'ai-image',defaultStyle:'ai-image',edited:true,best:'ai-image'}),'site');
+ // The edit undone or saved: back to the style the work opens on.
+ assert.equal(liveCardStyle({style:'site',defaultStyle:'site',edited:false,best:'ai-code'}),'ai-code');
+ assert.equal(liveCardStyle({style:'site',defaultStyle:'site',edited:true,best:'ai-code'}),'site');
+ // A tab the writer picked stays, edited or not.
+ assert.equal(liveCardStyle({style:'ai-code',defaultStyle:'site',edited:true,best:'ai-code'}),'ai-code');
+ assert.equal(liveCardStyle({style:'site',defaultStyle:'ai-image',edited:false,best:'ai-image'}),'site');
+ assert.equal(liveCardStyle({style:'site',defaultStyle:'site',edited:false,best:'site'}),'site');
+});
+test('the previews read the note as it is on screen and follow typing',()=>{
+ const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ // What is previewed is the editor's text, not the file Obsidian writes a moment later.
+ assert.match(main,/const content=await this\.plugin\.liveContent\(file\);/);
+ assert.match(main,/workspace\.on\('editor-change',\(editor,info\)=>\{if\(this\.file&&info\?\.file===this\.file\)/);
+ // The Center's card set of the saved version is not shown as the cards of an edited work.
+ assert.match(main,/if\(await this\.editedLocally\(file,content\)\)throw Object\.assign\(Error\([^)]*\),\{code:'cards_outdated'\}\)/);
 });

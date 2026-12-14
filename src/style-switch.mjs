@@ -7,6 +7,12 @@
 export const CARD_STYLE_ORDER=Object.freeze(['ai-image','ai-code','site']);
 /** The card style a work opens on: the first in CARD_STYLE_ORDER it has a set for; `has(id)` answers for the two AI sets. */
 export const preferredCardStyle=has=>CARD_STYLE_ORDER.find(id=>id==='site'||has(id));
+/**
+ * The card style to show for a work as it is now. A tab the writer picked stays. Otherwise an edited work shows
+ * the cards laid out here ('site'), since an AI set was made from the saved version; when it is no longer edited
+ * the view returns to `best`, the style the work would open on.
+ */
+export const liveCardStyle=({style,defaultStyle,edited,best})=>style!==defaultStyle?style:edited?'site':best||style;
 export const CARD_STYLE_ICONS=Object.freeze({site:'layout-template','ai-code':'sparkles','ai-image':'palette'});
 
 /**
