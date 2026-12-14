@@ -110,6 +110,54 @@ export function coverPicture(host){
  return true;
 }
 const BREAK='<hr class="rssd-page-break">';
+/** Sites whose card sets open with a title cover: the Scholay sites for study and research. */
+export const TITLE_COVER_SITES=Object.freeze(['scholay-today','personal','metho','enter','study','scholay-journal','scholay-univ','scholay-med','scholay-mba','mbti']);
+/** The placeholder address of the brand mark on a title cover; the caller supplies the picture itself. */
+export const COVER_MARK_SRC='https://rssd-brand.invalid/mark';
+/**
+ * Make the first card a cover: the title, the work's first picture and the brand line, and nothing else. The
+ * picture moves under the title as in coverPicture; its caption goes with it and is not shown there. The brand
+ * line (the mark and SCHOLAY) follows, then a page break, so the text starts on the second card. A work
+ * without a picture gets the title and the brand line. Returns whether the work had a picture to use.
+ */
+export function titleCover(host){
+ const doc=host.ownerDocument,had=coverPicture(host),lead=[];
+ if(had){
+  const holder=host.children[0],img=holder.tagName==='IMG'?holder:holder.querySelector('img'),caption=holder.nextElementSibling;
+  // The picture is laid out as an item of the cover itself, so it leaves the paragraph that held it.
+  lead.push(img);
+  if(caption?.classList?.contains('rssd-caption')){caption.classList.add('rssd-cover-caption');lead.push(caption);}
+  if(holder!==img){host.prepend(img);if(!holder.querySelector('img'))holder.remove();}
+ }
+ const brand=doc.createElement('p'),mark=doc.createElement('img'),word=doc.createElement('span'),stop=doc.createElement('hr');
+ brand.className='rssd-cover-brand';mark.className='rssd-cover-mark';mark.setAttribute('src',COVER_MARK_SRC);mark.setAttribute('alt','');
+ word.textContent='SCHOLAY';brand.append(mark,word);stop.className='rssd-page-break';
+ host.prepend(...lead,brand,stop);
+ return had;
+}
+// A long title is set smaller so the picture keeps its room: about four lines at most at each size.
+const coverTitleSize=title=>{const length=[...String(title||'')].reduce((sum,char)=>sum+(/[⺀-￿]/.test(char)?1:.55),0);return length<=36?64:length<=52?56:48;};
+const COVER='.rssd-page .rssd-body:has(.rssd-cover-brand)';
+// The cover is a column: free space is shared above the title and above the brand line, which sits at the foot.
+// The picture is as wide as the card and gives up height first when the title is long.
+const coverStyle=(title,ink)=>`
+${COVER}{display:flex;flex-direction:column;text-align:center}
+${COVER} .rssd-article-heading{margin:auto 0 0;padding:0;border:0}
+${COVER} .rssd-article-heading .rssd-kicker,${COVER} .rssd-article-heading .rssd-byline,${COVER} p.rssd-cover-caption{display:none}
+${COVER} .rssd-article-heading h1{font-size:${coverTitleSize(title)}px;line-height:1.25;letter-spacing:0;margin:0 0 40px;text-wrap:balance}
+${COVER} img.rssd-cover-picture{flex:0 1 auto;min-height:160px;width:100%;max-height:none;object-fit:contain;margin:0}
+${COVER} .rssd-cover-brand{flex:none;display:flex;align-items:center;justify-content:center;gap:16px;margin:auto 0 12px;padding-top:28px;font:700 30px/1 "Helvetica Neue",Arial,"PingFang SC",sans-serif;letter-spacing:7px;color:${ink};text-indent:0}
+${COVER} .rssd-cover-brand span{margin-right:-7px}
+${COVER} img.rssd-cover-mark{display:block;flex:none;width:auto;height:56px;max-height:none;margin:0;border-radius:0}
+`;
+// The mark is drawn black; on a dark card it is redrawn in the card's ink.
+async function inkedMark(doc,src,ink){
+ if(!ink||/^#0{3}(?:0{3})?$/i.test(ink))return src;
+ const img=doc.createElement('img');img.src=src;await img.decode();
+ const canvas=doc.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+ const context=canvas.getContext('2d');context.drawImage(img,0,0);context.globalCompositeOperation='source-in';context.fillStyle=ink;context.fillRect(0,0,canvas.width,canvas.height);
+ return canvas.toDataURL('image/png');
+}
 const STRUCTURAL=/^\s*(参考文献|参考资料|延伸阅读|相关阅读|附录|致谢|注释|references?|further reading|notes?|appendix|acknowledge?ments?)\s*$/i;
 /** Arrange a work's rendered body for a card theme. Throws when the theme has nothing to show. */
 export function arrangeForCards(host,theme){
@@ -164,9 +212,11 @@ export function cardSetRefusal(type){return type==='note'?Object.assign(Error('A
  * is left out and named in `missing`; the engine itself refuses to produce a set with lost text or pictures.
  * `cardCss` is a column's AI stylesheet (or a function of the parsed work returning it), already checked by checkCardStylesheet: the engine measures and draws
  * with it, and a set whose text it hides, fades, shrinks or pushes off a card is refused.
+ * `cover` ({mark, ink}) makes the first card of a site-styled set a title cover (see titleCover): `mark` is the
+ * brand mark as a data URL and `ink` the colour it and the brand name are drawn in (black when left out).
  */
 export async function buildCards({doc,content,parseYaml,render,readMedia,frame,template=null,site=null,url,style='text',engineVersion='0',version=null,publishedVersion=null,
- cardTheme='text',cardCss='',signal,onProgress=()=>{},now=()=>new Date(),clean=cleanRendered,engine={paginate,rasterPage},math={extractMath,formulaPictures}}){
+ cardTheme='text',cardCss='',cover=null,signal,onProgress=()=>{},now=()=>new Date(),clean=cleanRendered,engine={paginate,rasterPage},math={extractMath,formulaPictures}}){
  const source=wechatSource(content,parseYaml);
  if(cardTheme==='pictures'&&!source.media.length)throw Object.assign(Error('这篇稿件没有可用的正文配图。'),{code:'no_pictures'});
  const host=doc.createElement('div'),missing=[],images=new Map();
@@ -191,12 +241,14 @@ export async function buildCards({doc,content,parseYaml,render,readMedia,frame,t
   }else if(!value)missing.push(src||'(image without an address)');
   if(value)images.set(src,value);else img.remove();
  }
- if(style==='site'&&cardTheme==='text'){typesetCardBody(host,source.work.data.locale);coverPicture(host);}
+ // A column's own stylesheet arranges its first card itself, so the title cover is for the site style alone.
+ const fullText=style==='site'&&cardTheme==='text',titled=fullText&&!!cover?.mark&&!css,ink=cover?.ink||'#000000';
+ if(fullText){typesetCardBody(host,source.work.data.locale);if(titled){titleCover(host);images.set(COVER_MARK_SRC,await inkedMark(doc,cover.mark,ink));}else coverPicture(host);}
  arrangeForCards(host,cardTheme);
  const measure=frame();let result,blobs=[];
  try{
   const model=cardModel({source,site,url,template:look,html:host.innerHTML});
-  result=await engine.paginate(measure,model,{signal,pause,extraStyle:(style==='site'&&cardTheme==='text'?fullTextStyle(mutedInk(look)):'')+css,onProgress:count=>onProgress({stage:'layout',count}),
+  result=await engine.paginate(measure,model,{signal,pause,extraStyle:(fullText?fullTextStyle(mutedInk(look)):'')+(titled?coverStyle(source.title,ink):'')+css,onProgress:count=>onProgress({stage:'layout',count}),
    loadImage:async address=>{const value=images.get(address);if(!value)throw Object.assign(Error('A picture could not be read: '+address),{code:'image_unreadable'});return value;}});
   if(css){const problems=checkVisibleText(result.pages);if(problems.length)throw Object.assign(Error('The card style hides part of the work: '+problems.slice(0,3).join('; ')+(problems.length>3?' and '+(problems.length-3)+' more':'')),{code:'card_style_hides_text',problems});}
   for(let i=0;i<result.pages.length;i++){signal?.throwIfAborted();onProgress({stage:'draw',count:i+1,total:result.pages.length});blobs.push(await engine.rasterPage(result.pages[i],result.style,{scale:CARD_SCALE,signal}));}

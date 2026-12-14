@@ -41,7 +41,8 @@ import {sectionWorkPolicy,MAX_WORK_TAGS} from '../../contracts/work-types.mjs';
 import {wechatHtml,wechatSource,copyRich} from './wechat.mjs';
 import {wechatTemplate,wechatSite,cardTemplate,WECHAT_SITES} from './wechat-template.mjs';
 import {decorateWechat,ARTICLE_THEMES,defaultArticleTheme} from './wechat-designs.mjs';
-import {buildCards,packageCardPages,cardSetRefusal} from './cards.mjs';
+import {buildCards,packageCardPages,cardSetRefusal,TITLE_COVER_SITES} from './cards.mjs';
+import {SCHOLAY_MARK} from './brand-mark.mjs';
 import {cardFileName,exportFolderName,exportFiles} from './card-export.mjs';
 import {desktop,chooseFolder,chooseFile,writeFolder,writeFile,reveal,CardDrag} from './desktop.mjs';
 import {CARD_WIDTH,CARD_HEIGHT,PHONE_ZOOM,TILE_ZOOMS,clampCardIndex,fitCardWidth,stepCardZoom,stepTileZoom,zoomLabel} from './card-view.mjs';
@@ -1829,7 +1830,7 @@ export default class RssdPlugin extends Plugin{
     return packageCardPages({source:wechatSource(content,parseYaml),site,style,blobs,engineVersion:this.manifest.version,...this.noteVersions(file)});
    }
    const dark=night;
-   return await buildCards({doc:document,content,parseYaml,signal,onProgress,style,cardTheme:'text',site,url:site?.origin||centerOrigin(this.settings.origin),
+   return await buildCards({doc:document,content,parseYaml,signal,onProgress,style,cardTheme:'text',site,cover:TITLE_COVER_SITES.includes(site?.id)?{mark:SCHOLAY_MARK,ink:dark?'#ffffff':'#000000'}:null,url:site?.origin||centerOrigin(this.settings.origin),
     template:source=>{const look=cardTemplate(space,source.sectionId);return dark?{...(look||{}),paper:'#000000',ink:'#ffffff',muted:'#ffffff',accent:'#ffffff'}:look;},engineVersion:this.manifest?.version||'0',...this.noteVersions(file),
     render:(markdown,el)=>this.renderOutput(markdown,el,file,component),
     readMedia:async name=>{const path=this.spacePath(space,MEDIA_FOLDER+'/'+name);return await adapter.exists(path)?new Uint8Array(await adapter.readBinary(path)):null;},
