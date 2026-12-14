@@ -110,7 +110,12 @@ const TITLE_STYLE=`
 .rssd-context{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0 0 1.8em;color:var(--text-muted);font-family:var(--font-interface);font-size:var(--font-ui-smaller);line-height:1.6}
 .rssd-context-section{padding:0 6px;border-radius:3px;background:color-mix(in srgb,var(--rssd-section,var(--text-muted)) 14%,transparent);color:var(--rssd-section,var(--text-muted))}
 .rssd-work-note .inline-title,.rssd-work-note .view-header-title-parent,.rssd-work-note .view-header-title,.rssd-work-output .view-header-title-parent,.rssd-work-output .view-header-title{display:none}
-.rssd-work-header{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--font-semibold);padding:0 var(--size-2-2)}
+.rssd-work-header{display:flex;align-items:center;flex:1 1 auto;min-width:0;white-space:nowrap;font-weight:var(--font-semibold);padding:0 var(--size-2-2)}
+.rssd-work-header .rssd-date{flex:0 0 auto;margin-right:2px}
+/* The title is a field that looks like a heading until the pointer or the caret is on it. */
+.rssd-work-header input.rssd-work-title{flex:1 1 auto;min-width:0;height:26px;padding:0 6px;margin:0;outline:none;border:1px solid transparent;border-radius:6px;background:none;box-shadow:none;color:var(--text-normal);font:inherit;font-size:var(--font-ui-medium);font-weight:var(--font-semibold);text-overflow:ellipsis;-webkit-app-region:no-drag}
+.rssd-work-header input.rssd-work-title:hover{background:var(--background-modifier-hover)}
+.rssd-work-header input.rssd-work-title:focus{background:var(--background-modifier-form-field);border-color:var(--interactive-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--interactive-accent) 22%,transparent);text-overflow:clip}
 /* Two rows: the views, then the chosen output's styles, its status, refresh and its action. */
 .rssd-preview-bar,.rssd-preview-controls{display:flex;align-items:center;gap:var(--size-4-2);padding:var(--size-4-1) var(--size-4-2);border-bottom:1px solid var(--background-modifier-border)}
 .rssd-preview-views,.rssd-preview-actions{display:flex;align-items:center;gap:var(--size-2-1);flex:0 0 auto}
@@ -362,11 +367,13 @@ button.rssd-works-tag-link{height:auto;padding:0;border:0;background:none;box-sh
 /* One tab per work: an output tab behind another is folded away, and in front it stands in for its work's note. */
 .workspace-tab-header.rssd-tab-folded{display:none}
 /* The same switch at the start of the header of a work's three tabs: which form this is, and the way to the others. */
-.rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:2px;margin:0 var(--size-4-2) 0 var(--size-2-2);padding:2px;border-radius:7px;background:var(--background-modifier-hover);-webkit-app-region:no-drag}
-.rssd-form-switch button{display:inline-flex;align-items:center;gap:4px;flex:none;height:22px;padding:0 9px;margin:0;border:0;border-radius:5px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:22px;cursor:pointer}
-.rssd-form-switch button svg{width:13px;height:13px}
-.rssd-form-switch button:hover{color:var(--text-normal)}
-.rssd-form-switch button[aria-checked="true"]{background:var(--background-primary);color:var(--text-normal);font-weight:var(--font-semibold);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.rssd-form-switch{display:inline-flex;align-items:center;flex:0 0 auto;gap:2px;margin:0 var(--size-4-3) 0 var(--size-2-2);padding:3px;border:1px solid var(--background-modifier-border);border-radius:9px;background:var(--background-secondary);-webkit-app-region:no-drag}
+.rssd-form-switch button{display:inline-flex;align-items:center;gap:5px;flex:none;height:24px;padding:0 10px;margin:0;border:0;border-radius:6px;background:none;box-shadow:none;color:var(--text-muted);font-size:var(--font-ui-small);line-height:24px;cursor:pointer;transition:background-color .12s,color .12s}
+.rssd-form-switch button svg{width:14px;height:14px}
+.rssd-form-switch button:hover{background:var(--background-modifier-hover);color:var(--text-normal)}
+.rssd-form-switch button:focus-visible{outline:2px solid var(--interactive-accent);outline-offset:1px}
+.rssd-form-switch button[aria-checked="true"]{background:var(--background-primary);color:var(--text-normal);font-weight:var(--font-semibold);box-shadow:0 0 0 1px var(--background-modifier-border),0 1px 3px rgba(0,0,0,.18)}
+.rssd-form-switch button[aria-checked="true"] svg{color:var(--interactive-accent)}
 /* The left sidebar's tab icons are hidden: the ribbon switches between Files, Search and Works. */
 body.rssd-one-row .mod-left-split .workspace-tab-header-container-inner{display:none}
 body.rssd-one-row .mod-left-split .workspace-tab-header-container .workspace-tab-header-spacer{flex:1 1 auto}
@@ -1452,6 +1459,42 @@ export default class RssdPlugin extends Plugin{
  }
  onunload(){this.unloaded=true;window.clearTimeout(this.updateCheckTimer);window.clearTimeout(this.cardsTimer);window.clearTimeout(this.reloadTimer);document.body.removeClass('rssd-one-row');this.autoSync?.stop();this.loginController?.abort();window.clearTimeout(this.titleTimer);this.refreshTitles({restore:true});this.titleStyle?.remove();this.drag?.clear();}
  workLabel(file){return file instanceof TFile&&this.isWork(file)?workLabel(this.app.metadataCache.getFileCache(file)?.frontmatter):null;}
+ /**
+  * A work's line in its tab's header: the date, then the title in a field. Typing there writes the note's title
+  * property (the properties are not on the page), shortly after the last key and again on Enter or on leaving.
+  * Painted again and again, so it keeps its elements and leaves a field alone while it is being typed in.
+  */
+ paintWorkHeader(container,file,label){
+  let header=container.querySelector('.rssd-work-header'),input=header?.querySelector('input.rssd-work-title');
+  if(!header)header=container.createDiv({cls:'rssd-work-header'});
+  if(!input){
+   header.empty();header.createSpan({cls:'rssd-date'});
+   input=header.createEl('input',{cls:'rssd-work-title',type:'text',attr:{'aria-label':'标题',spellcheck:'false'}});
+   const field=DETAIL_FIELDS.find(item=>item.key==='title');let timer=0;
+   const save=async final=>{
+    window.clearTimeout(timer);
+    const target=this.app.vault.getAbstractFileByPath(input.dataset.path||''),shown=input.dataset.title||'',next=cleanValue(field,input.value);
+    if(!(target instanceof TFile))return;
+    if(!next){if(final){input.value=shown;new Notice('标题不能为空。');}return;}
+    if(next===shown){if(final)input.value=shown;return;}
+    input.dataset.title=next;if(final)input.value=next;
+    try{await this.app.fileManager.processFrontMatter(target,properties=>{properties.title=next;});}
+    catch(error){console.error('RSSD work title',error);input.dataset.title=shown;if(final)input.value=shown;new Notice('标题没有保存：'+(error?.message||error),10000);}
+   };
+   input.addEventListener('input',event=>{window.clearTimeout(timer);if(!event.isComposing)timer=window.setTimeout(()=>void save(false),500);});
+   input.addEventListener('keydown',event=>{
+    if(event.isComposing)return;
+    if(event.key==='Enter'){event.preventDefault();input.blur();}
+    else if(event.key==='Escape'){event.preventDefault();window.clearTimeout(timer);input.value=input.dataset.title||'';input.blur();}
+   });
+   input.addEventListener('blur',()=>void save(true));
+   for(const type of ['mousedown','dblclick'])input.addEventListener(type,event=>event.stopPropagation());
+  }
+  const date=header.querySelector('.rssd-date');date.setText(label.date||'');date.toggle(!!label.date);
+  if(input.dataset.path!==file.path){input.dataset.path=file.path;input.dataset.title=label.title;input.value=label.title;}
+  else if(document.activeElement!==input){input.dataset.title=label.title;input.value=label.title;}
+  input.title=label.title;
+ }
  /** Paint titles and dates over ID file names in the explorer, tabs and note headers. Never renames a file. */
  refreshTitles({restore=false}={}){
   try{
@@ -1472,9 +1515,7 @@ export default class RssdPlugin extends Plugin{
     const container=view?.titleContainerEl||view?.containerEl?.querySelector('.view-header-title-container');
     let header=container?.querySelector('.rssd-work-header');
     if(label&&container){
-     if(!header)header=container.createDiv({cls:'rssd-work-header'});
-     header.empty();if(label.date)header.createSpan({cls:'rssd-date',text:label.date});header.createSpan({text:label.title});
-     header.setAttribute('aria-label',file.path);
+     this.paintWorkHeader(container,file,label);
     }else header?.remove();
     const tab=leaf.tabHeaderInnerTitleEl;
     if(tab&&label)tab.setText(labelText(label));else if(tab&&restore&&file)tab.setText(file.basename);
@@ -2015,7 +2056,7 @@ export default class RssdPlugin extends Plugin{
      const label=work?this.workLabel(work):null,container=header.querySelector('.view-header-title-container');
      view.containerEl.toggleClass?.('rssd-work-output',!!label);
      let name=container?.querySelector('.rssd-work-header');
-     if(label&&container){if(!name)name=container.createDiv({cls:'rssd-work-header'});name.empty();if(label.date)name.createSpan({cls:'rssd-date',text:label.date});name.createSpan({text:label.title});}
+     if(label&&container)this.paintWorkHeader(container,work,label);
      else name?.remove();
     }
     let bar=header.querySelector('.rssd-form-switch');
