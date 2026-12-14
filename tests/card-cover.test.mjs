@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import yaml from 'yaml';
-import {buildCards,titleCover,COVER_MARK_SRC,TITLE_COVER_SITES} from '../src/cards.mjs';
+import {buildCards,titleCover,titlePhrases,COVER_MARK_SRC,TITLE_COVER_SITES} from '../src/cards.mjs';
 import {SCHOLAY_MARK} from '../src/brand-mark.mjs';
 
 // The smallest document the cover needs: a host whose children can be moved to the front and removed, and
@@ -25,7 +25,7 @@ function host(blocks){
  const root=element('DIV',{kids:blocks});
  root.prepend=(...nodes)=>{for(const node of nodes)node.parent?.take(node);for(const node of nodes)node.parent=root;root.kids.unshift(...nodes);};
  Object.defineProperty(root,'children',{get:()=>root.kids});
- root.ownerDocument={createElement:tag=>element(tag.toUpperCase()),createTreeWalker:()=>({nextNode:()=>null})};
+ root.ownerDocument={createElement:tag=>element(tag.toUpperCase()),createTextNode:text=>element('#text',{text}),createTreeWalker:()=>({nextNode:()=>null})};
  return root;
 }
 const img=()=>element('IMG');
@@ -36,11 +36,13 @@ test('the title cover holds the first picture and the brand line, then breaks th
  const lead=element('P',{text:'第一段正文。'}),picture=img(),caption=element('P',{text:'图 1：示意图'}),more=element('P',{text:'第二段正文。'});
  caption.classList.add('rssd-caption');
  const root=host([lead,holder(picture),caption,more]);
- assert.equal(titleCover(root),true);
+ assert.equal(titleCover(root,{title:'后门准则：怎样判断'}),true);
  // The picture leaves its paragraph; its caption follows it and is marked so the cover does not show it.
- assert.deepEqual(tags(root),['IMG.rssd-cover-picture','P.rssd-caption.rssd-cover-caption','P.rssd-cover-brand','HR.rssd-page-break','P','P']);
- assert.deepEqual(root.children.slice(4),[lead,more]);
- const [mark,word]=root.children[2].kids;
+ assert.deepEqual(tags(root),['H1.rssd-cover-title','FIGURE.rssd-cover-frame','P.rssd-caption.rssd-cover-caption','P.rssd-cover-brand','HR.rssd-page-break','P','P']);
+ assert.deepEqual(root.children.slice(5),[lead,more]);
+ assert.deepEqual(root.children[0].kids.map(kid=>kid.textContent),['后门','准则：','怎样','判断']);
+ assert.deepEqual(root.children[1].kids,[picture]);assert.equal(picture.className,'rssd-cover-picture');
+ const [mark,word]=root.children[3].kids;
  assert.equal(mark.getAttribute('src'),COVER_MARK_SRC);assert.equal(mark.className,'rssd-cover-mark');assert.equal(word.textContent,'SCHOLAY');
 });
 
@@ -48,12 +50,19 @@ test('a paragraph of several pictures keeps the others; a work without a picture
  const first=img(),second=img(),pair=holder(first,second),text=element('P',{text:'正文。'});
  const root=host([text,pair]);
  assert.equal(titleCover(root),true);
- assert.deepEqual(tags(root),['IMG.rssd-cover-picture','P.rssd-cover-brand','HR.rssd-page-break','P','P']);
- assert.deepEqual(pair.kids,[second]);
+ assert.deepEqual(tags(root),['H1.rssd-cover-title','FIGURE.rssd-cover-frame','P.rssd-cover-brand','HR.rssd-page-break','P','P']);
+ assert.deepEqual(pair.kids,[second]);assert.deepEqual(root.children[1].kids,[first]);
 
  const plain=host([element('P',{text:'只有正文。'})]);
  assert.equal(titleCover(plain),false);
- assert.deepEqual(tags(plain),['P.rssd-cover-brand','HR.rssd-page-break','P']);
+ assert.deepEqual(tags(plain),['H1.rssd-cover-title','P.rssd-cover-brand','HR.rssd-page-break','P']);
+});
+
+test('a title is cut where a line may end: words keep their punctuation, and spaces stay between Latin words',()=>{
+ assert.deepEqual(titlePhrases('解释现象学分析：怎样从少数个案解释生活经验'),['解释','现象','学','分析：','怎样','从','少数','个案','解释','生活','经验']);
+ assert.deepEqual(titlePhrases('《自然》撤稿：“为什么”与（如何）'),['《自然》','撤','稿：','“为什么”','与','（如何）']);
+ assert.deepEqual(titlePhrases('Causal inference, briefly','en'),['Causal',' ','inference,',' ','briefly']);
+ assert.deepEqual(titlePhrases(''),[]);
 });
 
 const note=body=>'---\ntitle: 有向无环图与后门准则\nrssd-id: one\nrssd-section: methods\n---\n'+body;
@@ -69,7 +78,7 @@ function build({pages=['p'],...options}){
 
 test('a site-styled set gets the cover when asked: its style is measured with the pages and the mark is supplied',async()=>{
  const covered=await build({cover:{mark:SCHOLAY_MARK}});
- assert.match(covered.style,/\.rssd-cover-brand/);assert.match(covered.style,/h1\{font-size:64px/);assert.match(covered.style,/color:#000000/);
+ assert.match(covered.style,/\.rssd-cover-brand/);assert.match(covered.style,/font-size:80px/);assert.match(covered.style,/border:1px solid #35695f88/);assert.match(covered.style,/color:#000000/);
  assert.equal(covered.mark,SCHOLAY_MARK);
  // Without the option, in another style, or under a column's own stylesheet, the first card is as before.
  const plain=await build({});

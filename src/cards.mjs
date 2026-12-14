@@ -114,20 +114,49 @@ const BREAK='<hr class="rssd-page-break">';
 export const TITLE_COVER_SITES=Object.freeze(['scholay-today','personal','metho','enter','study','scholay-journal','scholay-univ','scholay-med','scholay-mba','mbti']);
 /** The placeholder address of the brand mark on a title cover; the caller supplies the picture itself. */
 export const COVER_MARK_SRC='https://rssd-brand.invalid/mark';
+const OPENING=/^[（「『《〈“‘(\[【]+$/u,MARKS=/^[\p{P}\p{S}]+$/u;
+/**
+ * A title cut into the pieces a line may end after: words, each with the punctuation that belongs to it (a
+ * closing mark stays with the word before it, an opening one with the word after), and ' ' for a space.
+ */
+export function titlePhrases(title,locale='zh-CN'){
+ const text=String(title||'').trim(),out=[];let opening='';
+ const words=typeof Intl?.Segmenter==='function'?[...new Intl.Segmenter(locale||'zh-CN',{granularity:'word'}).segment(text)].map(part=>part.segment):[text];
+ for(const word of words){
+  if(/^\s+$/.test(word)){if(out.length&&out.at(-1)!==' ')out.push(' ');continue;}
+  if(OPENING.test(word)){opening+=word;continue;}
+  if(MARKS.test(word)&&!opening&&out.length&&out.at(-1)!==' '){out[out.length-1]+=word;continue;}
+  out.push(opening+word);opening='';
+ }
+ if(opening)out.push(opening);
+ return out;
+}
 /**
  * Make the first card a cover: the title, the work's first picture and the brand line, and nothing else. The
- * picture moves under the title as in coverPicture; its caption goes with it and is not shown there. The brand
+ * title is set again for the cover, in phrases (see titlePhrases). The
+ * picture moves under the title as in coverPicture, into a frame; its caption goes with it and is not shown there. The brand
  * line (the mark and SCHOLAY) follows, then a page break, so the text starts on the second card. A work
  * without a picture gets the title and the brand line. Returns whether the work had a picture to use.
  */
-export function titleCover(host){
+export function titleCover(host,{title='',locale='zh-CN'}={}){
  const doc=host.ownerDocument,had=coverPicture(host),lead=[];
+ // The cover sets the title itself, phrase by phrase, so a line never ends inside a word; the engine's own
+ // heading stays in the document and is not shown on the cover.
+ const heading=doc.createElement('h1');heading.className='rssd-cover-title';
+ for(const phrase of titlePhrases(title,locale)){
+  if(phrase===' '){heading.append(doc.createTextNode(' '));continue;}
+  const span=doc.createElement('span');span.textContent=phrase;heading.append(span);
+ }
+ lead.push(heading);
  if(had){
   const holder=host.children[0],img=holder.tagName==='IMG'?holder:holder.querySelector('img'),caption=holder.nextElementSibling;
-  // The picture is laid out as an item of the cover itself, so it leaves the paragraph that held it.
-  lead.push(img);
-  if(caption?.classList?.contains('rssd-caption')){caption.classList.add('rssd-cover-caption');lead.push(caption);}
+  // The picture is laid out as an item of the cover itself, so it leaves the paragraph that held it for a
+  // frame of its own. The frame carries the rule around the picture: pictures are drawn onto the finished
+  // card separately, so a border of the picture's own would not be drawn.
+  const frame=doc.createElement('figure');frame.className='rssd-cover-frame';
   if(holder!==img){host.prepend(img);if(!holder.querySelector('img'))holder.remove();}
+  frame.append(img);lead.push(frame);
+  if(caption?.classList?.contains('rssd-caption')){caption.classList.add('rssd-cover-caption');lead.push(caption);}
  }
  const brand=doc.createElement('p'),mark=doc.createElement('img'),word=doc.createElement('span'),stop=doc.createElement('hr');
  brand.className='rssd-cover-brand';mark.className='rssd-cover-mark';mark.setAttribute('src',COVER_MARK_SRC);mark.setAttribute('alt','');
@@ -135,20 +164,24 @@ export function titleCover(host){
  host.prepend(...lead,brand,stop);
  return had;
 }
-// A long title is set smaller so the picture keeps its room: about four lines at most at each size.
-const coverTitleSize=title=>{const length=[...String(title||'')].reduce((sum,char)=>sum+(/[⺀-￿]/.test(char)?1:.55),0);return length<=36?64:length<=52?56:48;};
+// The title is as large as its length allows: two lines at the largest size, about four at the smallest.
+const coverTitleSize=title=>{const length=[...String(title||'')].reduce((sum,char)=>sum+(/[⺀-￿]/.test(char)?1:.55),0);return length<=14?80:length<=24?72:length<=36?64:length<=52?56:48;};
+const SERIF='"Songti SC","Noto Serif CJK SC","SimSun",Georgia,"Times New Roman",serif';
 const COVER='.rssd-page .rssd-body:has(.rssd-cover-brand)';
-// The cover is a column: free space is shared above the title and above the brand line, which sits at the foot.
+// The cover is a column, set like the cover of a journal: a serif title over a short rule, the picture in a
+// fine frame, and the brand line at the foot. Free space is shared above the title and above the brand line.
 // The picture is as wide as the card and gives up height first when the title is long.
-const coverStyle=(title,ink)=>`
+const coverStyle=(title,ink,accent)=>`
 ${COVER}{display:flex;flex-direction:column;text-align:center}
-${COVER} .rssd-article-heading{margin:auto 0 0;padding:0;border:0}
-${COVER} .rssd-article-heading .rssd-kicker,${COVER} .rssd-article-heading .rssd-byline,${COVER} p.rssd-cover-caption{display:none}
-${COVER} .rssd-article-heading h1{font-size:${coverTitleSize(title)}px;line-height:1.25;letter-spacing:0;margin:0 0 40px;text-wrap:balance}
-${COVER} img.rssd-cover-picture{flex:0 1 auto;min-height:160px;width:100%;max-height:none;object-fit:contain;margin:0}
-${COVER} .rssd-cover-brand{flex:none;display:flex;align-items:center;justify-content:center;gap:16px;margin:auto 0 12px;padding-top:28px;font:700 30px/1 "Helvetica Neue",Arial,"PingFang SC",sans-serif;letter-spacing:7px;color:${ink};text-indent:0}
-${COVER} .rssd-cover-brand span{margin-right:-7px}
-${COVER} img.rssd-cover-mark{display:block;flex:none;width:auto;height:56px;max-height:none;margin:0;border-radius:0}
+${COVER} .rssd-article-heading,${COVER} p.rssd-cover-caption{display:none}
+${COVER} h1.rssd-cover-title{font-family:${SERIF};font-size:${coverTitleSize(title)}px;font-weight:700;line-height:1.25;letter-spacing:.02em;margin:auto 0 30px;text-wrap:balance}
+${COVER} h1.rssd-cover-title span{display:inline-block}
+${COVER} h1.rssd-cover-title::after{content:"";display:block;width:72px;margin:30px auto 8px;border-top:2px solid ${accent}}
+${COVER} .rssd-cover-frame{flex:0 1 auto;min-height:160px;display:flex;flex-direction:column;margin:0;padding:10px;border:1px solid ${accent}88}
+${COVER} img.rssd-cover-picture{flex:0 1 auto;min-height:0;width:100%;max-height:none;object-fit:contain;margin:0;border-radius:0}
+${COVER} .rssd-cover-brand{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;margin:auto 0 12px;padding-top:28px;font:700 25px/1 Georgia,"Times New Roman",${SERIF};letter-spacing:9px;color:${ink};text-indent:0}
+${COVER} .rssd-cover-brand span{margin-right:-9px}
+${COVER} img.rssd-cover-mark{display:block;flex:none;width:auto;height:48px;max-height:none;margin:0;border-radius:0}
 `;
 // The mark is drawn black; on a dark card it is redrawn in the card's ink.
 async function inkedMark(doc,src,ink){
@@ -188,6 +221,7 @@ export function cleanRendered(root){
 }
 
 // A template's colour goes into the cards' stylesheet, so only a plain hex colour is taken from it.
+const accentInk=look=>/^#[0-9a-f]{6}$/i.test(look?.accent||'')?look.accent:DEFAULT_CARD_TEMPLATE.accent;
 const mutedInk=look=>/^#[0-9a-f]{3,8}$/i.test(look?.muted||'')?look.muted:DEFAULT_CARD_TEMPLATE.muted;
 /** What the page engine needs to know about a work. */
 export function cardModel({source,site,url,template,html}){
@@ -243,12 +277,12 @@ export async function buildCards({doc,content,parseYaml,render,readMedia,frame,t
  }
  // A column's own stylesheet arranges its first card itself, so the title cover is for the site style alone.
  const fullText=style==='site'&&cardTheme==='text',titled=fullText&&!!cover?.mark&&!css,ink=cover?.ink||'#000000';
- if(fullText){typesetCardBody(host,source.work.data.locale);if(titled){titleCover(host);images.set(COVER_MARK_SRC,await inkedMark(doc,cover.mark,ink));}else coverPicture(host);}
+ if(fullText){typesetCardBody(host,source.work.data.locale);if(titled){titleCover(host,{title:source.title,locale:source.work.data.locale});images.set(COVER_MARK_SRC,await inkedMark(doc,cover.mark,ink));}else coverPicture(host);}
  arrangeForCards(host,cardTheme);
  const measure=frame();let result,blobs=[];
  try{
   const model=cardModel({source,site,url,template:look,html:host.innerHTML});
-  result=await engine.paginate(measure,model,{signal,pause,extraStyle:(fullText?fullTextStyle(mutedInk(look)):'')+(titled?coverStyle(source.title,ink):'')+css,onProgress:count=>onProgress({stage:'layout',count}),
+  result=await engine.paginate(measure,model,{signal,pause,extraStyle:(fullText?fullTextStyle(mutedInk(look)):'')+(titled?coverStyle(source.title,ink,accentInk(look)):'')+css,onProgress:count=>onProgress({stage:'layout',count}),
    loadImage:async address=>{const value=images.get(address);if(!value)throw Object.assign(Error('A picture could not be read: '+address),{code:'image_unreadable'});return value;}});
   if(css){const problems=checkVisibleText(result.pages);if(problems.length)throw Object.assign(Error('The card style hides part of the work: '+problems.slice(0,3).join('; ')+(problems.length>3?' and '+(problems.length-3)+' more':'')),{code:'card_style_hides_text',problems});}
   for(let i=0;i<result.pages.length;i++){signal?.throwIfAborted();onProgress({stage:'draw',count:i+1,total:result.pages.length});blobs.push(await engine.rasterPage(result.pages[i],result.style,{scale:CARD_SCALE,signal}));}
