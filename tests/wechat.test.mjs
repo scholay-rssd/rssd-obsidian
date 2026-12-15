@@ -256,3 +256,12 @@ test('work details measure each field against the outputs that use it and refuse
  assert.equal(fieldText(new Date('2026-11-12T00:00:00Z')),'2026-11-12');assert.equal(fieldText(null),'');assert.equal(fieldText(3),'3');
  assert.ok(IDENTITY_FIELDS.some(([key])=>key==='rssd-id'));
 });
+
+test('a copied icon is drawn at least 240 px so the WeChat editor will upload it',async()=>{
+ const {iconPng,ICON_MIN_PIXELS}=await import('../src/math.mjs');
+ const sizes=[];
+ const doc={defaultView:{Image:class{decode(){return Promise.resolve();}}},createElement:()=>{const c={width:0,height:0,getContext:()=>({drawImage:()=>{}}),toDataURL:()=>{sizes.push([c.width,c.height]);return 'data:image/png;base64,AA';}};return c;}};
+ for(const size of [14,16,18,120])await iconPng(doc,'data:image/svg+xml,x',size);
+ assert.equal(ICON_MIN_PIXELS,240);
+ assert.deepEqual(sizes,[[240,240],[240,240],[240,240],[360,360]]);
+});
