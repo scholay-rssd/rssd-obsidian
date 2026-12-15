@@ -12,6 +12,7 @@ import {workFingerprint,localMediaPaths,bytesToBase64} from './sync-model.mjs';
 import {MEDIA_HOST,mediaType} from './reader.mjs';
 import {wechatSource} from './wechat.mjs';
 import {extractMath,formulaIndex,formulaPictures} from './math.mjs';
+import {isCaption,pictureOnly} from './captions.mjs';
 
 // The engine lays out at 720×960; drawing at 1.5× gives the usual 1080×1440 card.
 export const CARD_SCALE=1.5,CARD_SIZE=Object.freeze({width:1080,height:1440});
@@ -35,16 +36,8 @@ const fullTextStyle=muted=>`
 .rssd-page .rssd-body p.rssd-note{margin-bottom:10px}
 .rssd-page .rssd-body img.rssd-cover-picture{max-height:400px;width:auto;margin:0 auto 20px}
 `;
-const CAPTION_NUMBERED=/^(?:图|表)\s*[0-9一二三四五六七八九十]+\s*[｜|：:．.]/u;
-const CAPTION_LABEL=/^(?:(?:图|表)\s*[0-9一二三四五六七八九十]*\s*[｜|：:．.]|(?:figure|fig\.?|table)\s*\d*\s*[:.|｜])/iu;
-/**
- * Whether a paragraph is the caption of a picture or table. A numbered label (图 1：) is one anywhere;
- * an unnumbered one (图：, Figure:) only directly under the picture or table it describes.
- */
-export function isCardCaption(text,afterPicture){
- const value=String(text||'').trim();
- return CAPTION_NUMBERED.test(value)||(!!afterPicture&&CAPTION_LABEL.test(value));
-}
+/** Whether a paragraph is the caption of a picture or table (see captions.mjs). */
+export const isCardCaption=isCaption;
 const CITATION=/\[\d+(?:\s*[,，、–-]\s*\d+)*\]/g;
 /** Running text cut into plain pieces and citation markers such as [1] or [2, 3], in order. */
 export function citationParts(text){
@@ -56,7 +49,6 @@ export function citationParts(text){
  if(last<value.length)parts.push({text:value.slice(last),cite:false});
  return parts;
 }
-const pictureOnly=el=>!!el&&(el.tagName==='IMG'||el.tagName==='TABLE'||(el.tagName==='P'&&!(el.textContent||'').trim()&&!!el.querySelector('img')));
 /**
  * Mark the captions, and in Chinese give body paragraphs a two-character first-line indent (not captions,
  * lists, quotes, tables or the closing references). The indent is an empty leading box, not a paragraph
