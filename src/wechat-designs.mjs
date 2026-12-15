@@ -66,7 +66,7 @@ export const SITE_MARKS={
  // 期刊指南 — a journal's contents page: a volume line under a thick rule, chapters numbered like articles in an issue.
  'scholay-journal':{
   masthead:(s,c)=>`<section style="margin:0 0 24px;padding:10px 0 8px;border-top:4px solid ${c.accent};border-bottom:1px solid ${c.tint(.5)};"><p style="margin:0;font-family:${SERIF};font-size:18px;line-height:1.5;font-weight:700;color:${c.ink};">${esc(s.name)}</p><p style="margin:2px 0 0;font-family:${SERIF};font-size:12px;line-height:1.6;letter-spacing:1px;color:${c.muted};">${esc(s.category||s.slogan)}</p>${plate(s,c)}</section>`,
-  signature:(s,c)=>`<section style="margin:40px 0 0;padding-top:10px;border-top:1px solid ${c.tint(.5)};"><p style="margin:0;font-family:${SERIF};font-size:12px;line-height:1.8;color:${c.muted};">${esc(s.name)}　|　${esc(s.slogan)}</p><p style="margin:6px 0 0;line-height:0;"><span style="display:inline-block;width:40px;border-top:4px solid ${c.accent};"></span></p></section>`,
+  signature:(s,c)=>`<section style="margin:40px 0 0;padding-top:10px;border-top:1px solid ${c.tint(.5)};"><p style="margin:0;font-family:${SERIF};font-size:12px;line-height:1.8;color:${c.muted};">${esc(s.name)}　|　${esc(s.slogan)}</p><section style="margin:6px 0 0;width:40px;height:0;border-top:4px solid ${c.accent};"></section></section>`,
   chapter:(h,c)=>`<section style="margin:40px 0 16px;padding-bottom:8px;border-bottom:1px solid ${c.tint(.5)};"><p style="margin:0 0 4px;font-family:${SERIF};font-size:12px;line-height:1.6;letter-spacing:2px;color:${c.accent};">ARTICLE ${two(h.n)}</p>${title(`font-family:${SERIF};font-size:19px;line-height:1.6;color:${c.ink};`,h.html)}</section>`,
   strong:c=>`font-family:${SERIF};font-weight:700;color:${c.accent};`,
   code:c=>`font-family:${MONO};font-size:13px;color:${c.ink};border-bottom:1px solid ${c.tint(.5)};padding:0 2px;`,
@@ -81,8 +81,8 @@ export const SITE_MARKS={
  },
  // 性格职场 — four letters: the name over four small squares, each chapter opened by a numbered square.
  mbti:{
-  masthead:(s,c)=>`<section style="margin:0 0 24px;text-align:center;"><p style="margin:0;font-size:17px;line-height:1.6;font-weight:700;letter-spacing:4px;color:${c.ink};">${esc(s.name)}</p><p style="margin:6px 0 0;line-height:0;">${[1,.7,.45,.25].map(a=>`<span style="display:inline-block;width:9px;height:9px;margin:0 3px;background:${c.tint(a)};border-radius:2px;"></span>`).join('')}</p><p style="margin:6px 0 0;font-size:12px;line-height:1.6;color:${c.muted};">${esc(s.category||s.slogan)}</p>${plate(s,c)}</section>`,
-  signature:(s,c)=>`<section style="margin:40px 0 0;text-align:center;"><p style="margin:0 0 6px;line-height:0;">${[.25,.45,.7,1].map(a=>`<span style="display:inline-block;width:7px;height:7px;margin:0 3px;background:${c.tint(a)};border-radius:2px;"></span>`).join('')}</p><p style="margin:0;font-size:13px;line-height:1.8;color:${c.muted};">${esc(s.name)} · ${esc(s.slogan)}</p></section>`,
+  masthead:(s,c)=>`<section style="margin:0 0 24px;text-align:center;"><p style="margin:0;font-size:17px;line-height:1.6;font-weight:700;letter-spacing:4px;color:${c.ink};">${esc(s.name)}</p><p style="margin:6px 0 0;font-size:9px;line-height:9px;">${[1,.7,.45,.25].map(a=>`<span style="display:inline-block;vertical-align:top;width:9px;height:9px;margin:0 3px;background:${c.tint(a)};border-radius:2px;"></span>`).join('')}</p><p style="margin:6px 0 0;font-size:12px;line-height:1.6;color:${c.muted};">${esc(s.category||s.slogan)}</p>${plate(s,c)}</section>`,
+  signature:(s,c)=>`<section style="margin:40px 0 0;text-align:center;"><p style="margin:0 0 6px;font-size:7px;line-height:7px;">${[.25,.45,.7,1].map(a=>`<span style="display:inline-block;vertical-align:top;width:7px;height:7px;margin:0 3px;background:${c.tint(a)};border-radius:2px;"></span>`).join('')}</p><p style="margin:0;font-size:13px;line-height:1.8;color:${c.muted};">${esc(s.name)} · ${esc(s.slogan)}</p></section>`,
   chapter:(h,c)=>`<section style="margin:40px 0 16px;text-align:center;"><p style="margin:0 0 8px;line-height:1;"><span style="display:inline-block;width:30px;height:30px;line-height:30px;background:${c.accent};border-radius:6px;font-size:14px;font-weight:700;color:#fff;">${two(h.n)}</span></p>${title(`font-size:19px;line-height:1.6;color:${c.ink};`,h.html)}</section>`,
   strong:c=>`font-weight:700;color:${c.ink};background:${c.tint(.16)};padding:0 2px;`,
   code:c=>`font-family:${SANS};font-size:13px;font-weight:700;letter-spacing:1px;color:${c.accent};border:1px solid ${c.tint(.5)};border-radius:4px;padding:0 5px;`,
@@ -107,7 +107,7 @@ export const SITE_MARKS={
  'scholay-today':{
   masthead:(s,c)=>`<section style="margin:0 0 26px;padding:12px 0 10px;border-top:3px double ${c.ink};border-bottom:1px solid ${c.ink};text-align:center;"><p style="margin:0;font-family:${SERIF};font-size:18px;line-height:1.5;font-weight:700;letter-spacing:8px;color:${c.ink};">${esc(s.name)}</p><p style="margin:2px 0 0;font-family:${SERIF};font-size:12px;line-height:1.6;letter-spacing:2px;color:${c.muted};">${esc([s.category,s.slogan].filter(Boolean).join(' ｜ '))}</p>${plate(s,c)}</section>`,
   signature:(s,c)=>`<section style="margin:40px 0 0;padding-top:14px;border-top:3px double ${c.ink};text-align:center;"><p style="margin:0;font-family:${SERIF};font-size:13px;line-height:1.8;letter-spacing:2px;color:${c.muted};">— ${esc(s.name)} · ${esc(s.slogan)} —</p></section>`,
-  chapter:(h,c)=>`<section style="margin:42px 0 20px;text-align:center;"><p style="margin:0;font-family:${SERIF};font-size:24px;line-height:1.3;color:${c.accent};">${ROMAN[h.n-1]||h.n}</p>${title(`font-family:${SERIF};font-size:19px;line-height:1.6;color:${c.ink};`,h.html)}<p style="margin:8px 0 0;line-height:0;"><span style="display:inline-block;width:56px;border-top:3px double ${c.accent};"></span></p></section>`,
+  chapter:(h,c)=>`<section style="margin:42px 0 20px;text-align:center;"><p style="margin:0;font-family:${SERIF};font-size:24px;line-height:1.3;color:${c.accent};">${ROMAN[h.n-1]||h.n}</p>${title(`font-family:${SERIF};font-size:19px;line-height:1.6;color:${c.ink};`,h.html)}<section style="margin:8px auto 0;width:56px;height:0;border-top:3px double ${c.accent};"></section></section>`,
   strong:c=>`font-weight:700;color:${c.ink};border-bottom:1px solid ${c.accent};`,
   code:c=>`font-family:${SERIF};font-size:15px;font-style:italic;color:${c.accent};`,
  },
@@ -123,7 +123,7 @@ export const SITE_MARKS={
  enter:{
   masthead:(s,c)=>`<section style="margin:0 0 24px;"><section style="border-bottom:2px solid ${c.accent};"><span style="display:inline-block;padding:5px 16px 4px;border:1px solid ${c.accent};border-bottom:0;border-radius:10px 10px 0 0;font-size:15px;line-height:1.6;font-weight:700;letter-spacing:2px;color:${c.accent};">${esc(s.name)}</span><span style="font-size:12px;color:${c.muted};">　${esc(s.category||s.slogan)}</span></section>${plate(s,c)}</section>`,
   signature:(s,c)=>`<section style="margin:38px 0 0;padding:10px 14px;background:${c.tint(.1)};border-radius:10px;"><p style="margin:0;font-size:13px;line-height:1.8;color:${c.ink};"><span style="color:${c.accent};">▸</span> <span style="font-weight:700;">${esc(s.name)}</span> · ${esc(s.slogan)}</p></section>`,
-  chapter:(h,c)=>`<section style="margin:38px 0 18px;border-bottom:2px solid ${c.accent};line-height:0;"><section style="display:inline-block;padding:6px 16px 5px;background:${c.accent};border-radius:10px 10px 0 0;"><span style="font-family:${MONO};font-size:13px;line-height:1.6;color:rgba(255,255,255,.75);">${two(h.n)}　</span>${title(`display:inline;font-size:16px;line-height:1.6;color:#fff;`,h.html)}</section></section>`,
+  chapter:(h,c)=>`<section style="margin:38px 0 18px;border-bottom:2px solid ${c.accent};line-height:1;"><section style="display:inline-block;vertical-align:bottom;padding:6px 16px 5px;background:${c.accent};border-radius:10px 10px 0 0;"><span style="font-family:${MONO};font-size:13px;line-height:1.6;color:rgba(255,255,255,.75);">${two(h.n)}　</span>${title(`display:inline;font-size:16px;line-height:1.6;color:#fff;`,h.html)}</section></section>`,
   strong:c=>`font-weight:700;color:${c.accent};border-bottom:2px solid ${c.tint(.3)};`,
   code:c=>`font-family:${SANS};font-size:13px;color:${c.accent};background:${c.tint(.12)};border-radius:999px;padding:1px 9px;`,
  },
@@ -147,7 +147,7 @@ export const SITE_MARKS={
  study:{
   masthead:(s,c)=>`<section style="margin:0 0 24px;padding:12px 14px;background:${c.tint(.1)};border-radius:12px;"><p style="margin:0;font-size:16px;line-height:1.6;font-weight:700;color:${c.accent};">✎ ${esc(s.name)}</p><p style="margin:0;font-size:12px;line-height:1.6;color:${c.muted};">${esc([s.category,s.slogan].filter(Boolean).join(' · '))}</p>${plate(s,c,true)}</section>`,
   signature:(s,c)=>`<section style="margin:38px 0 0;padding:10px 14px;border:1px dashed ${c.tint(.6)};border-radius:12px;text-align:center;"><p style="margin:0;font-size:13px;line-height:1.8;color:${c.muted};">下课 · <span style="font-weight:700;color:${c.accent};">${esc(s.name)}</span> — ${esc(s.slogan)}</p></section>`,
-  chapter:(h,c)=>`<section style="margin:40px 0 18px;"><p style="margin:0;font-size:11px;line-height:1.8;font-weight:700;letter-spacing:3px;color:${c.accent};">LESSON ${two(h.n)}<span style="font-weight:400;color:${c.muted};"> / ${two(h.total)}</span></p>${title(`font-size:19px;line-height:1.6;color:${c.ink};`,h.html)}<section style="margin-top:9px;height:4px;line-height:0;background:${c.tint(.16)};border-radius:2px;"><span style="display:inline-block;width:${Math.max(6,Math.round(h.n/Math.max(h.total,1)*100))}%;height:4px;background:${c.accent};border-radius:2px;"></span></section></section>`,
+  chapter:(h,c)=>`<section style="margin:40px 0 18px;"><p style="margin:0;font-size:11px;line-height:1.8;font-weight:700;letter-spacing:3px;color:${c.accent};">LESSON ${two(h.n)}<span style="font-weight:400;color:${c.muted};"> / ${two(h.total)}</span></p>${title(`font-size:19px;line-height:1.6;color:${c.ink};`,h.html)}<section style="margin-top:9px;height:4px;background:${c.tint(.16)};border-radius:2px;"><section style="width:${Math.max(6,Math.round(h.n/Math.max(h.total,1)*100))}%;height:4px;background:${c.accent};border-radius:2px;"></section></section></section>`,
   strong:c=>`font-weight:700;color:${c.ink};border-bottom:2px solid ${c.tint(.45)};`,
   code:c=>`font-family:${MONO};font-size:13px;color:${c.accent};background:${c.tint(.1)};border-radius:4px;padding:1px 5px;`,
  },
@@ -163,7 +163,7 @@ export const SITE_MARKS={
  piggytuck:{
   masthead:(s,c)=>`<section style="margin:0 0 30px;"><p style="margin:0;font-size:20px;line-height:1.5;font-weight:800;letter-spacing:1px;color:${c.ink};">${esc(s.name)} ${[1,.55,.25].map(a=>`<span style="display:inline-block;width:10px;height:10px;margin-left:4px;background:${c.tint(a)};border-radius:50%;"></span>`).join('')}</p><p style="margin:2px 0 0;font-size:11px;line-height:1.6;letter-spacing:3px;color:${c.muted};">${esc(s.category||s.slogan)}</p>${plate(s,c)}</section>`,
   signature:(s,c)=>`<section style="margin:44px 0 0;padding:16px;background:${c.tint(.1)};border-radius:18px;text-align:center;"><p style="margin:0;font-size:15px;line-height:1.6;font-weight:800;color:${c.ink};">${esc(s.name)}</p><p style="margin:2px 0 0;font-size:12px;line-height:1.6;color:${c.muted};">${esc(s.slogan)}</p></section>`,
-  chapter:(h,c)=>`<section style="margin:52px 0 20px;"><p style="margin:0;font-family:${SANS};font-size:46px;line-height:1;font-weight:800;letter-spacing:-1px;color:${c.tint(.22)};">${two(h.n)}</p>${title(`margin-top:6px;font-size:20px;line-height:1.5;color:${c.ink};`,h.html)}<p style="margin:10px 0 0;line-height:0;"><span style="display:inline-block;width:30px;height:4px;background:${c.accent};border-radius:2px;"></span></p></section>`,
+  chapter:(h,c)=>`<section style="margin:52px 0 20px;"><p style="margin:0;font-family:${SANS};font-size:46px;line-height:1;font-weight:800;letter-spacing:-1px;color:${c.tint(.22)};">${two(h.n)}</p>${title(`margin-top:6px;font-size:20px;line-height:1.5;color:${c.ink};`,h.html)}<section style="margin:10px 0 0;width:30px;height:4px;background:${c.accent};border-radius:2px;"></section></section>`,
   strong:c=>`font-weight:700;color:${c.accent};`,
   code:c=>`font-family:${SANS};font-size:12px;color:${c.accent};border:1px solid ${c.accent};border-radius:999px;padding:1px 9px;`,
  },
@@ -239,7 +239,7 @@ export const ARTICLE_THEMES=Object.freeze({
   body:()=>`line-height:1.8;`},
  // Picture-led stories: oversized numerals, airy spacing, rounded pictures.
  visual:{label:'Visual',
-  chapter:(h,c)=>`<section style="margin:50px 0 18px;"><p style="margin:0;font-family:${SANS};font-size:44px;line-height:1;font-weight:800;letter-spacing:-1px;color:${c.tint(.22)};">${two(h.n)}</p>${title(`margin-top:6px;font-size:20px;line-height:1.5;color:${c.ink};`,h.html)}<p style="margin:10px 0 0;line-height:0;"><span style="display:inline-block;width:30px;height:4px;background:${c.accent};border-radius:2px;"></span></p></section>`,
+  chapter:(h,c)=>`<section style="margin:50px 0 18px;"><p style="margin:0;font-family:${SANS};font-size:44px;line-height:1;font-weight:800;letter-spacing:-1px;color:${c.tint(.22)};">${two(h.n)}</p>${title(`margin-top:6px;font-size:20px;line-height:1.5;color:${c.ink};`,h.html)}<section style="margin:10px 0 0;width:30px;height:4px;background:${c.accent};border-radius:2px;"></section></section>`,
   h3:c=>`margin:26px 0 10px;font-size:17px;line-height:1.6;font-weight:700;color:${c.ink};`,
   strong:c=>`font-weight:700;color:${c.accent};`,
   code:c=>`font-family:${SANS};font-size:13px;color:${c.accent};border:1px solid ${c.accent};border-radius:999px;padding:1px 9px;`,
@@ -278,7 +278,7 @@ function typeset(doc,root,c,locale){
   CITATION.lastIndex=0;
   if(!CITATION.test(node.nodeValue||'')||node.parentElement?.closest('code,pre,a,sup'))continue;
   CITATION.lastIndex=0;
-  const box=doc.createElement('span');box.innerHTML=esc(node.nodeValue).replace(CITATION,`<sup style="font-size:11px;line-height:0;color:${c.muted};">[$1]</sup>`);
+  const box=doc.createElement('span');box.innerHTML=esc(node.nodeValue).replace(CITATION,`<sup style="font-size:11px;line-height:1;color:${c.muted};">[$1]</sup>`);
   node.replaceWith(...box.childNodes);
  }
  CITATION.lastIndex=0;

@@ -265,3 +265,14 @@ test('a copied icon is drawn at least 240 px so the WeChat editor will upload it
  assert.equal(ICON_MIN_PIXELS,240);
  assert.deepEqual(sizes,[[240,240],[240,240],[240,240],[360,360]]);
 });
+
+test('nothing copied for WeChat sets a line height below its text, which the editor flags as overlapping lines',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../src/wechat-designs.mjs',import.meta.url),'utf8');
+ for(const [style] of source.matchAll(/style="[^"]*line-height:[^"]*"/g)){
+  const [,value,unit]=/line-height:([\d.]+)(px)?/.exec(style);
+  if(unit){const size=/font-size:([\d.]+)px/.exec(style);assert.ok(!size||Number(value)>=Number(size[1]),style);}
+  else assert.ok(Number(value)>=1,style);
+ }
+ assert.match(source,/<sup style="[^"]*line-height:1;/);
+});
