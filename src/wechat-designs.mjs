@@ -1,4 +1,5 @@
 import {columnVariant} from './column-variants.mjs';
+import {isCaption,pictureOnly} from './captions.mjs';
 
 // The article themes and the site name marks. A theme decides the structure of an article — how a chapter
 // opens, how sub-headings, quotes, marked terms, code and pictures read — and is chosen by the kind of article,
@@ -258,7 +259,7 @@ export const defaultArticleTheme=layout=>THEME_FOR_LAYOUT[layout]||'classic';
 const CITATION=/\[(\d+(?:\s*[,，、–-]\s*\d+)*)\]/g;
 /**
  * Typography shared by every style: text a size smaller, citation markers such as [1] as small superscripts,
- * references, captions and similar notes smaller and muted, and in Chinese a two-character first-line indent
+ * references, captions (figcaptions and 图：… paragraphs under a picture) and similar notes smaller and muted, and in Chinese a two-character first-line indent
  * on body paragraphs (not on lists, quotes, captions or the notes).
  */
 function typeset(doc,root,c,locale){
@@ -267,8 +268,11 @@ function typeset(doc,root,c,locale){
  const add=(el,style)=>el.setAttribute('style',(el.getAttribute('style')||'')+style);
  for(const el of notes){add(el,`font-size:13px;line-height:1.7;color:${c.muted};`);for(const item of el.querySelectorAll('p,li'))add(item,`font-size:13px;line-height:1.7;color:${c.muted};text-indent:0;`);}
  for(const el of root.querySelectorAll('figcaption'))add(el,`font-size:12px;color:${c.muted};`);
+ // A caption written as a paragraph (图：… under a picture) reads like a figcaption: small, muted, centred.
+ const captions=new Set([...root.querySelectorAll('p')].filter(p=>!p.closest('li,blockquote,table')&&isCaption(p.textContent,pictureOnly(p.previousElementSibling))));
+ for(const p of captions)add(p,`margin:-8px 0 20px;font-size:12px;line-height:1.6;color:${c.muted};text-align:center;text-indent:0;`);
  if(/^zh/i.test(locale||'zh-CN'))for(const p of root.querySelectorAll('p')){
-  if(p.closest('li,blockquote,figure,table')||[...notes].some(note=>note===p||note.contains(p)))continue;
+  if(captions.has(p)||p.closest('li,blockquote,figure,table')||[...notes].some(note=>note===p||note.contains(p)))continue;
   if(!(p.textContent||'').trim())continue;
   add(p,'text-indent:2em;');
  }
