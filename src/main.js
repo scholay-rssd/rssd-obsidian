@@ -47,6 +47,8 @@ import {cardFileName,exportFolderName,exportFiles} from './card-export.mjs';
 import {desktop,chooseFolder,chooseFile,writeFolder,writeFile,reveal,CardDrag} from './desktop.mjs';
 import {CARD_WIDTH,CARD_HEIGHT,PHONE_ZOOM,TILE_ZOOMS,clampCardIndex,fitCardWidth,stepCardZoom,stepTileZoom,zoomLabel} from './card-view.mjs';
 import {ReviewSidebar,REVIEW_VIEW} from './review-sidebar.mjs';
+import {CenterView} from './center-view.mjs';
+import {CENTER_VIEW,CENTER_SCREENS,centerPageUrl} from './center-page.mjs';
 import {CARD_STYLE_FOLDER,cardStylePath,checkCardStylesheet,cardStyleBrief} from './card-stylesheet.mjs';
 import {DETAIL_FIELDS,IDENTITY_FIELDS,fieldText,counters,cleanValue,typeChoice,parseTagInput,tagProblems} from './details.mjs';
 import {checkSource} from '../../contracts/output-package.mjs';
@@ -649,6 +651,10 @@ export default class RssdPlugin extends Plugin{
   this.registerView('rssd-reader',leaf=>new ReaderView(leaf,this));
   this.addRibbonIcon('book-open','RSSD reader',()=>this.openReader());
   this.addCommand({id:'reader',name:'Read site articles online',callback:()=>this.openReader()});
+  // The Center's work centre in a tab: topic pool, calendar, workspaces and settings, as in a browser.
+  this.registerView(CENTER_VIEW,leaf=>new CenterView(leaf,this));
+  this.addRibbonIcon('layout-dashboard','RSSD Center',()=>this.openCenter());
+  for(const [screen,label] of CENTER_SCREENS)this.addCommand({id:'center-'+screen,name:'Open the Center: '+label,callback:()=>this.openCenter(screen)});
   // The front Article or Cards tab shows its styles, refresh and copy here, in the status bar, rather than across
   // its top (desktop; mobile has no status bar and keeps them at the top).
   this.status=this.addStatusBarItem();this.setStatus(this.idleStatus());
@@ -864,6 +870,15 @@ export default class RssdPlugin extends Plugin{
  assertBinding(){
   if(centerOrigin(this.settings.origin)!==centerOrigin(this.settings.boundOrigin||this.settings.origin))throw Error('This login belongs to a different Center. Use a separate vault.');
   if(!this.multiSpace()&&this.settings.boundSpace&&this.settings.workspaceId!==this.settings.boundSpace)throw Error('This vault is bound to '+this.settings.boundSpace+'. Open a separate vault for another space.');
+ }
+ /** The Center this vault logs in to, for its web pages. */
+ centerAddress(){return centerOrigin(this.settings.origin||DEFAULT_ORIGIN);}
+ /** Show one screen of the Center's work centre: in a tab on a computer, in the browser on a phone. */
+ async openCenter(screen=''){
+  let origin;try{origin=this.centerAddress();}catch(error){new Notice(error.message);return;}
+  if(Platform.isMobile){window.open(centerPageUrl(origin,{screen,embed:false}));return;}
+  const leaf=this.app.workspace.getLeavesOfType(CENTER_VIEW)[0]||this.app.workspace.getLeaf('tab');
+  await leaf.setViewState({type:CENTER_VIEW,active:true,state:{screen}});this.app.workspace.revealLeaf(leaf);
  }
  async openReader(){
   if(!this.token()){new WelcomeModal(this.app,this).open();return;}
