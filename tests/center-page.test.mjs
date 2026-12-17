@@ -9,7 +9,10 @@ test('a screen opens embedded, with Obsidian light or dark; in the browser it is
  assert.equal(centerPageUrl(origin,{screen:'calendar',workspaceId:'metho',embed:false,mode:'dark'}),origin+'/rssd?view=calendar&workspaceId=metho');
  // An unknown screen or mode is left to the Center's default.
  assert.equal(centerPageUrl(origin,{screen:'nowhere',mode:'sepia'}),origin+'/rssd?embed=obsidian');
- for(const [screen] of CENTER_SCREENS)assert.match(centerPageUrl(origin,{screen}),new RegExp('view='+screen+'&'));
+ // 日程 is the calendar opened at its agenda; every other command names its screen.
+ assert.equal(centerPageUrl(origin,{screen:'agenda',mode:'light'}),origin+'/rssd?view=calendar&calendar=agenda&embed=obsidian&mode=light');
+ for(const [screen] of CENTER_SCREENS.filter(([id])=>id!=='agenda'))assert.match(centerPageUrl(origin,{screen}),new RegExp('view='+screen+'&'));
+ assert.deepEqual(CENTER_SCREENS.map(([,label])=>label),['总览','需求池','日程','发布日历','作品库','工作空间','写作模板','插件与设备','设置']);
 });
 
 test('the Center home, its publishing calendar and an unembedded work centre lead back to the embedded page',()=>{

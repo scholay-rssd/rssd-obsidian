@@ -86,6 +86,8 @@ export function createCenterClient({http,origin,token}){
  return {origin,
   edition:(workId,locale,revision)=>request('/works/'+encodeURIComponent(workId)+'/editions/'+encodeURIComponent(locale)+'/'+encodeURIComponent(revision)),
   identity:()=>request('/identity'),
+  /** Tell the Center which program and version this device runs (its 插件与设备 page shows it). */
+  reportClient:body=>request('/client',{method:'POST',body}),
   registry:()=>request('/registry'),
   demands:options=>request('/demands?'+query(options)),
   /** The newest publications of a space (website and other destinations), newest first. */

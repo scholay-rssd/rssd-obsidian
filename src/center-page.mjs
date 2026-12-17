@@ -6,15 +6,19 @@
 export const CENTER_VIEW='rssd-center';
 // One persistent session for every Center tab, apart from Obsidian's own: one sign-in lasts across restarts.
 export const CENTER_PARTITION='persist:rssd-center';
-/** The screens a command opens, as the Center names them in ?view=. */
-export const CENTER_SCREENS=[['overview','总览'],['demands','需求池'],['calendar','发布日历'],['works','作品库'],['workspaces','工作空间'],['settings','设置']];
-const SCREENS=new Set(['overview','demands','works','calendar','channels','workspaces','personas','sources','labels','hot','metrics','settings']);
+/** The screens a command opens: the Center's ?view= names, and 日程 (the calendar's agenda). */
+export const CENTER_SCREENS=[['overview','总览'],['demands','需求池'],['agenda','日程'],['calendar','发布日历'],['works','作品库'],['workspaces','工作空间'],
+ ['templates','写作模板'],['plugins','插件与设备'],['settings','设置']];
+const SCREENS=new Set(['overview','demands','works','calendar','channels','workspaces','personas','sources','labels','hot','metrics','templates','plugins','settings']);
+/** A screen that is one view of another: the agenda is the calendar opened at ?calendar=agenda. */
+const VIEWS={agenda:{view:'calendar',calendar:'agenda'}};
 const EMBED='obsidian';
 
 /** The work centre's address for one screen. Embedded, it also names Obsidian and its light/dark. */
 export function centerPageUrl(origin,{screen='',workspaceId='',mode='',embed=true}={}){
- const url=new URL('/rssd',origin);
- if(SCREENS.has(screen))url.searchParams.set('view',screen);
+ const url=new URL('/rssd',origin),target=VIEWS[screen]||(SCREENS.has(screen)?{view:screen}:{});
+ if(target.view)url.searchParams.set('view',target.view);
+ if(target.calendar)url.searchParams.set('calendar',target.calendar);
  if(workspaceId)url.searchParams.set('workspaceId',workspaceId);
  if(embed){url.searchParams.set('embed',EMBED);if(mode==='light'||mode==='dark')url.searchParams.set('mode',mode);}
  return url.href;

@@ -31,6 +31,17 @@ test('requests carry the device token and keep the Center error code',async()=>{
  assert.match(seen[2].url,/\/editorial\/metho\/catalog\?scope=all&limit=50$/);
 });
 
+test('a device reports what it runs with its own token; an older Center without the report answers 404',async()=>{
+ const seen=[],http=async request=>{seen.push(request);return request.url.endsWith('/client')?reply(200,{ok:true}):reply(404,{message:'Cannot POST'});};
+ const client=createCenterClient({http,origin:'https://center.example.org',token:TOKEN});
+ const body={kind:'obsidian',version:'0.10.0',app:'1.11.4',platform:'desktop'};
+ assert.deepEqual(await client.reportClient(body),{ok:true});
+ assert.equal(seen[0].url,'https://center.example.org/api/rssd/v1/client');assert.equal(seen[0].method,'POST');
+ assert.equal(seen[0].headers.Authorization,'Bearer '+TOKEN);assert.deepEqual(JSON.parse(seen[0].body),body);
+ const older=createCenterClient({http:async()=>reply(404,{message:'Cannot POST /api/rssd/v1/client'}),origin:'https://center.example.org',token:TOKEN});
+ await assert.rejects(older.reportClient(body),error=>error.status===404);
+});
+
 test('an unreachable Center does not claim that a write was rejected',async()=>{
  const http=async()=>{throw new Error('offline');};
  await assert.rejects(centerRequest(http,'https://center.example.org','/editorial/metho/drafts',{method:'POST',body:{}}),error=>error.code==='network_error'&&/may still have been accepted/.test(error.message));

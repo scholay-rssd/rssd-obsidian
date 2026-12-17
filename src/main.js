@@ -717,7 +717,7 @@ export default class RssdPlugin extends Plugin{
   this.app.workspace.onLayoutReady(()=>{void this.tidySidebar().catch(error=>console.error('RSSD sidebar',error));});
   this.app.workspace.onLayoutReady(()=>{if(!this.token())new WelcomeModal(this.app,this).open();});
   // The Center's card sets change without the works changing, so their index is read once at start too.
-  this.app.workspace.onLayoutReady(()=>{this.cardsTimer=window.setTimeout(()=>{if(this.token()&&!this.settings.keyRevoked)void this.refreshIdentity().then(()=>this.refreshCloudCards());},5000);});
+  this.app.workspace.onLayoutReady(()=>{this.cardsTimer=window.setTimeout(()=>{if(this.token()&&!this.settings.keyRevoked){void this.refreshIdentity().then(()=>this.refreshCloudCards());void this.reportClient();}},5000);});
   this.autoSync=new AutoSync({
    ready:()=>this.settings.autoSync!==false&&!this.settings.keyRevoked&&!!this.settings.origin&&this.syncSpaces().length>0&&!!this.token()&&!this.operations.active,
    lease:run=>{let locks;try{locks=globalThis.navigator?.locks;}catch{}return syncLease(locks,this.settings.origin)(run);},
@@ -1612,6 +1612,12 @@ export default class RssdPlugin extends Plugin{
   * its Center access after the key was handed out. Read at start and before every update; a failed read changes
   * nothing, and a revoked key is caught by keyHttp as usual.
   */
+ /** Once a start: tell the Center this device runs the RSSD plugin, which version, and on which Obsidian. A Center
+  * from before the report answers 404, which is fine; nothing else is retried. */
+ async reportClient(){
+  try{await this.readClient().reportClient({kind:'obsidian',version:this.runningVersion(),app:apiVersion,platform:Platform.isMobile?'mobile':'desktop'});}
+  catch(error){if(error?.status!==404)console.error('RSSD client report',error?.status||'',error?.message||error);}
+ }
  async refreshIdentity(){
   if(!this.token()||this.settings.keyRevoked||!this.settings.origin||isPoolVault(this.settings)||!layoutMode(this.settings))return null;
   let identity;
