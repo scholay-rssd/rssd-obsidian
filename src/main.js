@@ -219,7 +219,7 @@ const TITLE_STYLE=`
 .rssd-works{display:flex;flex-direction:column;padding:0!important}
 .rssd-works-top{position:sticky;top:0;z-index:2;padding:var(--size-4-2) var(--size-4-2) var(--size-4-1);background:var(--background-secondary);border-bottom:1px solid var(--background-modifier-border)}
 .rssd-works-bar{display:flex;align-items:center;gap:var(--size-2-2)}
-.rssd-space-nav{margin-bottom:var(--size-4-2)}
+.rssd-space-nav{position:relative;margin-bottom:var(--size-4-2)}
 .rssd-space-nav button{box-shadow:none;height:auto;cursor:pointer}
 .rssd-space-nav button.rssd-space-head{display:flex;align-items:center;gap:var(--size-4-2);width:100%;padding:6px 8px;border:1px solid var(--background-modifier-border);border-radius:var(--radius-m);background:var(--background-primary);text-align:left}
 .rssd-space-nav button.rssd-space-head:hover{border-color:var(--background-modifier-border-hover)}
@@ -234,7 +234,7 @@ const TITLE_STYLE=`
 .rssd-space-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-ui-smaller);color:var(--text-muted);line-height:1.3}
 .rssd-space-switch{flex:none;display:flex;color:var(--text-faint)}
 .rssd-space-switch svg{width:14px;height:14px}
-.rssd-space-list{display:flex;flex-direction:column;gap:1px;margin-top:4px;padding:4px;max-height:min(60vh,420px);overflow-y:auto;border:1px solid var(--background-modifier-border);border-radius:var(--radius-m);background:var(--background-primary)}
+.rssd-space-list{position:absolute;top:100%;left:0;right:0;z-index:5;display:flex;flex-direction:column;gap:1px;margin-top:4px;padding:4px;max-height:min(60vh,420px);overflow-y:auto;border:1px solid var(--background-modifier-border);border-radius:var(--radius-m);background:var(--background-primary);box-shadow:var(--shadow-s)}
 .rssd-space-nav button.rssd-space-row{display:flex;align-items:center;gap:var(--size-4-2);width:100%;padding:4px 6px;border:0;border-radius:var(--radius-s);background:none;text-align:left;justify-content:flex-start}
 .rssd-space-nav button.rssd-space-row:hover,.rssd-space-nav button.rssd-space-row:focus-visible{background:var(--background-modifier-hover)}
 .rssd-space-row .rssd-space-icon{width:22px;height:22px;border-radius:5px;font-size:12px}
@@ -2554,7 +2554,7 @@ class WorksView extends ItemView{
   for(const event of ['active-leaf-change','layout-change'])this.registerEvent(this.app.workspace.on(event,()=>this.placeHeadbar()));
   this.app.workspace.onLayoutReady(()=>this.render());
  }
- async onClose(){window.clearTimeout(this.timer);this.panel?.close();this.headbar?.remove();}
+ async onClose(){window.clearTimeout(this.timer);this.spaceDismiss?.();this.spaceDismiss=null;this.panel?.close();this.headbar?.remove();}
  /** Every work in the vault, each edition on its own. */
  works(){
   const items=[];
@@ -2709,6 +2709,7 @@ class WorksView extends ItemView{
  drawSpaces(){
   const host=this.spaceHost;if(!host)return;
   const f=this.filterState,counts=this.counts?.spaces||new Map(),ids=[...new Set([...this.plugin.syncSpaces(),...counts.keys(),...f.spaces])].filter(Boolean);
+  this.spaceDismiss?.();this.spaceDismiss=null;
   host.empty();host.toggle(ids.length>1||f.spaces.length>0);if(ids.length<2&&!f.spaces.length)return;
   const choice=spaceChoice(f),total=ids.reduce((sum,id)=>sum+(counts.get(id)||0),0),open=!!this.spacesOpen;
   const icon=(el,id)=>{
@@ -2727,7 +2728,12 @@ class WorksView extends ItemView{
   setIcon(head.createSpan({cls:'rssd-space-switch'}),open?'chevron-up':'chevrons-up-down');
   head.addEventListener('click',()=>{this.spacesOpen=!open;this.drawSpaces();if(!open)this.spaceHost.querySelector('.rssd-space-row')?.focus();else this.spaceHost.querySelector('.rssd-space-head')?.focus();});
   if(!open)return;
+  // The list floats over the search bar and the works, as a menu does: opening it moves nothing below it.
   const list=host.createDiv({cls:'rssd-space-list',attr:{role:'listbox','aria-label':'站点'}});
+  const room=this.contentEl.getBoundingClientRect().bottom-head.getBoundingClientRect().bottom-12;
+  if(room>0)list.style.maxHeight=Math.max(120,Math.min(420,room))+'px';
+  const doc=host.ownerDocument,away=event=>{if(host.contains(event.target))return;this.spacesOpen=false;this.drawSpaces();};
+  doc.addEventListener('pointerdown',away,true);this.spaceDismiss=()=>doc.removeEventListener('pointerdown',away,true);
   list.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.spacesOpen=false;this.drawSpaces();this.spaceHost.querySelector('.rssd-space-head')?.focus();}});
   const row=(id,name,count)=>{
    const b=list.createEl('button',{cls:'rssd-space-row'+(id?'':' is-all'),attr:{role:'option'}});icon(b,id);
